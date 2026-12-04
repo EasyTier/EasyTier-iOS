@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import os
 import EasyTierShared
 
@@ -13,6 +14,7 @@ extension DashboardView {
 
     @MainActor
     func synchronizeSelectedProfile() async {
+        guard connectionMode == .local else { return }
         await replaceSelectedProfile(named: lastSelected, updateConnection: false)
     }
 
@@ -82,10 +84,14 @@ extension DashboardView {
             selectedSession.session = candidate
             currentProfile = candidate?.document.profile ?? NetworkProfile()
             if updateConnection {
+                let selectionChanged = lastSelected != name
                 lastSelected = name
                 if connectionMode == .local {
                     if let options {
                         NetworkExtensionManager.saveOptions(options)
+                        if selectionChanged {
+                            WidgetCenter.shared.reloadTimelines(ofKind: "\(APP_BUNDLE_ID).widget")
+                        }
                     } else {
                         clearConnectionOptions()
                     }
@@ -108,37 +114,95 @@ extension DashboardView {
     private func clearConnectionOptions() {
         connectionDefaults?.removeObject(forKey: "VPNConfig")
         connectionDefaults?.synchronize()
+        WidgetCenter.shared.reloadTimelines(ofKind: "\(APP_BUNDLE_ID).widget")
     }
 
     // Prepare the saved connection before the picker publishes local mode.
     // With no usable editor, local mode must have no saved connection.
     @MainActor
-    func prepareLocalConnection() async -> Bool {
-        guard connectionMode == .web else { return false }
-        guard hasSelectedProfile, let session = selectedSession.session else {
-            clearConnectionOptions()
-            return true
-        }
+    func prepareLocalConnection(onCommit: () -> Void = {}) async -> Bool {
+        guard connectionMode == .web, !isTunnelActive else { return false }
         let selection = lastSelected
         let mode = connectionMode
+        if hasSelectedProfile, let session = selectedSession.session {
+            do {
+                let options = try NetworkExtensionManager.generateOptions(&session.document.profile)
+                try await session.save()
+                guard !Task.isCancelled, !isTunnelActive, connectionMode == mode,
+                      lastSelected == selection, selectedSession.session === session else { return false }
+                currentProfile = session.document.profile
+                NetworkExtensionManager.saveOptions(options)
+                onCommit()
+                return true
+            } catch {
+                guard !isTunnelActive, connectionMode == mode, lastSelected == selection,
+                      selectedSession.session === session else { return false }
+                if let conflict = error as? ProfileStoreError, case .conflict = conflict {
+                    handleConflict(configName: session.name)
+                } else {
+                    errorMessage = .init(error.localizedDescription)
+                }
+                return false
+            }
+        }
+
+        guard let name = selection, !name.isEmpty else {
+            clearConnectionOptions()
+            onCommit()
+            return true
+        }
+
+        var opened: ProfileSession?
         do {
-            session.document.profile = currentProfile
+            let session = try await ProfileStore.openSession(named: name)
+            opened = session
+            guard !Task.isCancelled, !isTunnelActive, connectionMode == mode, lastSelected == selection else {
+                await session.close()
+                return false
+            }
             let options = try NetworkExtensionManager.generateOptions(&session.document.profile)
-            currentProfile = session.document.profile
             try await session.save()
-            guard !Task.isCancelled, connectionMode == mode,
-                  lastSelected == selection, selectedSession.session === session else { return false }
+            guard !Task.isCancelled, !isTunnelActive, connectionMode == mode, lastSelected == selection else {
+                await session.close()
+                return false
+            }
+            if let previous = selectedSession.session, previous !== session {
+                selectedSession.session = nil
+                await previous.close()
+                guard !Task.isCancelled, !isTunnelActive, connectionMode == mode, lastSelected == selection else {
+                    await session.close()
+                    return false
+                }
+            }
+            selectedSession.session = session
+            currentProfile = session.document.profile
             NetworkExtensionManager.saveOptions(options)
+            onCommit()
             return true
         } catch {
-            guard connectionMode == mode, lastSelected == selection,
-                  selectedSession.session === session else { return false }
-            if let conflict = error as? ProfileStoreError, case .conflict = conflict {
-                handleConflict(configName: session.name)
+            await opened?.close()
+            guard !Task.isCancelled, !isTunnelActive, connectionMode == mode, lastSelected == selection else {
+                return false
+            }
+            if let cocoaError = error as? CocoaError, cocoaError.code == .fileNoSuchFile {
+                // Missing file: fall through to clear the stale selection.
+            } else if let conflict = error as? ProfileStoreError, case .conflict = conflict {
+                handleConflict(configName: name)
             } else {
                 errorMessage = .init(error.localizedDescription)
             }
-            return false
+            if let previous = selectedSession.session {
+                selectedSession.session = nil
+                await previous.close()
+                guard !Task.isCancelled, !isTunnelActive, connectionMode == mode, lastSelected == selection else {
+                    return false
+                }
+            }
+            lastSelected = nil
+            currentProfile = NetworkProfile()
+            clearConnectionOptions()
+            onCommit()
+            return true
         }
     }
 

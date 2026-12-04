@@ -77,6 +77,7 @@ final class DashboardView {
     var profileSynchronizationID: UUID?
     var lastSelected: String?
     var connectionMode = EasyTierConnectionMode.local
+    var isTunnelActive = false
     var errorMessage: TextItem?
     var autoSaveTask: Task<Void, Never>?
     var connectionDefaults: MemoryDefaults? = MemoryDefaults()
@@ -119,34 +120,52 @@ private final class SaveGate {
 private enum ProfileSelectionTests {
     @MainActor
     static func main() async {
-        // A missing remembered profile must release the UI and preserve saved
-        // connection options in either mode. The same selection can be retried.
-        for mode in [EasyTierConnectionMode.local, .web] {
-            let missing = DashboardView("missing")
-            missing.selectedSession.session = nil
-            missing.connectionMode = mode
-            NetworkExtensionManager.savedOptions.mode = mode
-            let missingGate = SaveGate()
-            ProfileStore.onOpen = { _ in
-                await missingGate.pause()
-                throw CocoaError(.fileNoSuchFile)
-            }
-            let loading = Task { await missing.synchronizeSelectedProfile() }
-            await missingGate.waitUntilPaused()
-            precondition(missing.isSynchronizingProfile)
-            missingGate.resume()
-            await loading.value
-            precondition(!missing.isSynchronizingProfile)
-            precondition(!missing.hasSelectedProfile && missing.errorMessage != nil)
-            precondition(missing.lastSelected == "missing")
-            precondition(NetworkExtensionManager.savedOptions.mode == mode)
-            precondition(NetworkExtensionManager.savedOptions.config == "missing")
-
-            ProfileStore.onOpen = nil
-            await missing.synchronizeSelectedProfile()
-            precondition(!missing.isSynchronizingProfile && missing.hasSelectedProfile)
-            precondition(missing.currentProfile.name == "missing")
+        // A missing remembered profile in local mode must release the UI and
+        // preserve saved connection options. The same selection can be retried.
+        let missing = DashboardView("missing")
+        missing.selectedSession.session = nil
+        missing.connectionMode = .local
+        NetworkExtensionManager.savedOptions.mode = .local
+        let missingGate = SaveGate()
+        ProfileStore.onOpen = { _ in
+            await missingGate.pause()
+            throw CocoaError(.fileNoSuchFile)
         }
+        let loading = Task { await missing.synchronizeSelectedProfile() }
+        await missingGate.waitUntilPaused()
+        precondition(missing.isSynchronizingProfile)
+        missingGate.resume()
+        await loading.value
+        precondition(!missing.isSynchronizingProfile)
+        precondition(!missing.hasSelectedProfile && missing.errorMessage != nil)
+        precondition(missing.lastSelected == "missing")
+        precondition(NetworkExtensionManager.savedOptions.mode == .local)
+        precondition(NetworkExtensionManager.savedOptions.config == "missing")
+
+        ProfileStore.onOpen = nil
+        await missing.synchronizeSelectedProfile()
+        precondition(!missing.isSynchronizingProfile && missing.hasSelectedProfile)
+        precondition(missing.currentProfile.name == "missing")
+
+        // In Web mode, synchronizeSelectedProfile() must not open or check the
+        // remembered local profile, and must preserve lastSelected and Web config.
+        let webMissing = DashboardView("missing")
+        webMissing.selectedSession.session = nil
+        webMissing.connectionMode = .web
+        NetworkExtensionManager.savedOptions.mode = .web
+        NetworkExtensionManager.savedOptions.config = "web-control"
+        var webOpenCalled = false
+        ProfileStore.onOpen = { _ in
+            webOpenCalled = true
+            throw CocoaError(.fileNoSuchFile)
+        }
+        await webMissing.synchronizeSelectedProfile()
+        precondition(!webOpenCalled)
+        precondition(!webMissing.isSynchronizingProfile && webMissing.errorMessage == nil)
+        precondition(webMissing.lastSelected == "missing")
+        precondition(NetworkExtensionManager.savedOptions.mode == .web)
+        precondition(NetworkExtensionManager.savedOptions.config == "web-control")
+        ProfileStore.onOpen = nil
 
         // A failed open must also leave explicit selection of another profile
         // available, even when there is no editor to close.
@@ -433,6 +452,100 @@ private enum ProfileSelectionTests {
         precondition(!preparedObsolete && NetworkExtensionManager.savedOptions.config == "C")
         let preparedAfterShortcut = await switchedExternally.prepareLocalConnection()
         precondition(!preparedAfterShortcut && NetworkExtensionManager.savedOptions.config == "C")
+
+        // Reentering Dashboard in Web mode leaves an existing session open while
+        // currentProfile starts empty; switching back to local must restore from
+        // the session rather than overwriting it with defaults.
+        let reopenedWeb = DashboardView("A")
+        reopenedWeb.connectionMode = .web
+        NetworkExtensionManager.savedOptions.mode = .web
+        reopenedWeb.currentProfile = NetworkProfile()
+        let preparedReopened = await reopenedWeb.prepareLocalConnection()
+        precondition(preparedReopened)
+        precondition(reopenedWeb.selectedSession.session?.document.profile.name == "A")
+        precondition(reopenedWeb.currentProfile.name == "A")
+        precondition(NetworkExtensionManager.savedOptions.mode == .local)
+        precondition(NetworkExtensionManager.savedOptions.config == "A")
+
+        // Switching from Web to local with no open session loads lastSelected on demand.
+        let lazyLocal = DashboardView("A")
+        lazyLocal.selectedSession.session = nil
+        lazyLocal.connectionMode = .web
+        NetworkExtensionManager.savedOptions.mode = .web
+        let preparedLazy = await lazyLocal.prepareLocalConnection()
+        precondition(preparedLazy && lazyLocal.hasSelectedProfile)
+        precondition(lazyLocal.currentProfile.name == "A")
+        precondition(NetworkExtensionManager.savedOptions.config == "A")
+
+        // Switching from Web to local when lastSelected no longer exists clears
+        // the stale selection instead of trapping the user in Web mode.
+        let deletedLocal = DashboardView("deleted")
+        deletedLocal.selectedSession.session = nil
+        deletedLocal.connectionMode = .web
+        NetworkExtensionManager.savedOptions.mode = .web
+        ProfileStore.onOpen = { _ in throw CocoaError(.fileNoSuchFile) }
+        let preparedDeleted = await deletedLocal.prepareLocalConnection()
+        ProfileStore.onOpen = nil
+        precondition(preparedDeleted && deletedLocal.lastSelected == nil)
+        precondition(!deletedLocal.hasSelectedProfile && deletedLocal.errorMessage == nil)
+        precondition(!NetworkExtensionManager.hasSavedOptions)
+
+        // Switching from Web to local when lastSelected exists on disk but is
+        // corrupt must report the error and still enter unselected local mode.
+        let corruptLocal = DashboardView("corrupt")
+        corruptLocal.selectedSession.session = nil
+        corruptLocal.connectionMode = .web
+        NetworkExtensionManager.savedOptions.mode = .web
+        ProfileStore.onOpen = { _ in throw CocoaError(.fileReadCorruptFile) }
+        let preparedCorrupt = await corruptLocal.prepareLocalConnection()
+        ProfileStore.onOpen = nil
+        precondition(preparedCorrupt && corruptLocal.lastSelected == nil)
+        precondition(!corruptLocal.hasSelectedProfile && corruptLocal.errorMessage != nil)
+        precondition(!NetworkExtensionManager.hasSavedOptions)
+
+        // If a Widget starts the Web tunnel while prepareLocalConnection() is
+        // saving, the stale switch must abort and preserve the Web VPNConfig.
+        let racingWebTunnel = DashboardView("A")
+        racingWebTunnel.selectedSession.session = nil
+        racingWebTunnel.connectionMode = .web
+        NetworkExtensionManager.savedOptions.mode = .web
+        NetworkExtensionManager.savedOptions.config = "web-control"
+        let racingSession = ProfileSession("A")
+        let racingSaveGate = SaveGate()
+        racingSession.onSave = { await racingSaveGate.pause() }
+        ProfileStore.onOpen = { _ in racingSession }
+        var racingCommitted = false
+        let racingTask = Task {
+            await racingWebTunnel.prepareLocalConnection {
+                racingCommitted = true
+                racingWebTunnel.connectionMode = .local
+            }
+        }
+        await racingSaveGate.waitUntilPaused()
+        racingWebTunnel.isTunnelActive = true
+        racingSaveGate.resume()
+        let preparedWhileConnecting = await racingTask.value
+        ProfileStore.onOpen = nil
+        precondition(!preparedWhileConnecting && !racingCommitted && racingSession.closed)
+        precondition(racingWebTunnel.connectionMode == .web)
+        precondition(NetworkExtensionManager.savedOptions.mode == .web)
+        precondition(NetworkExtensionManager.savedOptions.config == "web-control")
+
+        // When preparation succeeds, onCommit publishes the mode synchronously
+        // alongside VPNConfig without yielding back to the caller first.
+        let atomicCommit = DashboardView("A")
+        atomicCommit.selectedSession.session = nil
+        atomicCommit.connectionMode = .web
+        NetworkExtensionManager.savedOptions.mode = .web
+        var atomicCommitted = false
+        let preparedAtomic = await atomicCommit.prepareLocalConnection {
+            atomicCommitted = true
+            atomicCommit.connectionMode = .local
+        }
+        precondition(preparedAtomic && atomicCommitted)
+        precondition(atomicCommit.connectionMode == .local)
+        precondition(NetworkExtensionManager.savedOptions.mode == .local)
+        precondition(NetworkExtensionManager.savedOptions.config == "A")
 
         print("PASS: profile load/save failure recovery, retry and reselection, cancelled sync ownership, no-op sync during manual selection/rename, stale saves, external selection sync, superseded opens, Web config preservation, close/activate races, manual selection ownership, local mode preparation")
     }

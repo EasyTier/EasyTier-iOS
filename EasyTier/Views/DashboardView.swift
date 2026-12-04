@@ -19,6 +19,11 @@ private struct ProfileTextDraft: Identifiable {
     let text: String
 }
 
+private struct ProfileSyncTrigger: Hashable {
+    let mode: EasyTierConnectionMode
+    let selectedProfileName: String?
+}
+
 private struct EditModeAwareConfirmationButton: View {
 #if os(iOS)
     @Environment(\.editMode) private var editMode
@@ -91,7 +96,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
     @AppStorage("webManagementMachineID", store: UserDefaults(suiteName: APP_GROUP_ID)) var webMachineID = ""
     @AppStorage("webManagementSecureMode", store: UserDefaults(suiteName: APP_GROUP_ID)) var webSecureMode = false
 
-    @State var currentProfile = NetworkProfile()
+    @State var currentProfile: NetworkProfile
     @State var isLocalPending = false
     @State var profileSynchronizationID: UUID?
 
@@ -116,7 +121,6 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
     @State var darwinObserver: DarwinNotificationObserver? = nil
     @State var webDarwinObserver: DarwinNotificationObserver? = nil
     @State var autoSaveTask: Task<Void, Never>? = nil
-    @State var webStatusTask: Task<Void, Never>? = nil
     @State var webStatus: TunnelInstanceStatus?
     @State private var webStatusRequest: UInt64 = 0
     @State private var isSwitchingMode = false
@@ -124,6 +128,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
     init(manager: Manager, selectedSession: SelectedProfileSession) {
         _manager = ObservedObject(wrappedValue: manager)
         _selectedSession = ObservedObject(wrappedValue: selectedSession)
+        _currentProfile = State(initialValue: selectedSession.session?.document.profile ?? NetworkProfile())
     }
 
     struct ProfileEntry: Identifiable, Equatable {
@@ -132,6 +137,9 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
         var profile: NetworkProfile?
     }
 
+    var isTunnelActive: Bool {
+        [.connecting, .connected, .disconnecting, .reasserting].contains(manager.status)
+    }
     var isConnected: Bool {
         [.connected, .disconnecting, .reasserting].contains(manager.status)
     }
@@ -144,6 +152,22 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
         EasyTierConnectionMode(rawValue: connectionModeRaw) ?? .local
     }
 
+    private var profileSyncTrigger: ProfileSyncTrigger {
+        ProfileSyncTrigger(mode: connectionMode, selectedProfileName: lastSelected)
+    }
+
+    private var shouldPollWebStatus: Bool {
+        connectionMode == .web && isConnected && scenePhase == .active
+    }
+
+    private var defaultWebHostname: String {
+#if os(iOS)
+        UIDevice.current.name
+#else
+        Host.current().localizedName ?? "Mac"
+#endif
+    }
+
     var connectionDefaults: UserDefaults? { UserDefaults(suiteName: APP_GROUP_ID) }
 
     var connectionModeBinding: Binding<EasyTierConnectionMode> {
@@ -153,13 +177,28 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
                 guard !isConnected, !isPending, mode != connectionMode else { return }
                 isSwitchingMode = true
                 if mode == .web {
-                    saveWebOptions()
-                    connectionModeRaw = mode.rawValue
-                    isSwitchingMode = false
+                    let previousMode = connectionMode
+                    let selection = lastSelected
+                    let session = selectedSession.session
+                    Task { @MainActor in
+                        defer { isSwitchingMode = false }
+                        autoSaveTask?.cancel()
+                        autoSaveTask = nil
+                        guard await saveProfile(saveOptions: false) else { return }
+                        guard !Task.isCancelled,
+                              !isTunnelActive,
+                              !isLocalPending,
+                              !isSynchronizingProfile,
+                              connectionMode == previousMode,
+                              lastSelected == selection,
+                              selectedSession.session === session else { return }
+                        saveWebOptions()
+                        connectionModeRaw = mode.rawValue
+                    }
                 } else {
                     Task { @MainActor in
                         defer { isSwitchingMode = false }
-                        if await prepareLocalConnection() {
+                        _ = await prepareLocalConnection {
                             connectionModeRaw = mode.rawValue
                         }
                     }
@@ -242,22 +281,22 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
             webMachineID = UUID().uuidString.lowercased()
         }
         if webHostname.isEmpty {
-#if os(iOS)
-            webHostname = UIDevice.current.name
-#else
-            webHostname = Host.current().localizedName ?? "Mac"
-#endif
+            webHostname = defaultWebHostname
         }
     }
 
     func saveWebOptions() {
-        ensureWebIdentity()
+        if webMachineID.isEmpty {
+            webMachineID = UUID().uuidString.lowercased()
+        }
+        let trimmedHostname = webHostname.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveHostname = trimmedHostname.isEmpty ? defaultWebHostname : trimmedHostname
         var options = EasyTierOptions()
         options.mode = .web
         options.webManagement = WebManagementOptions(
             server: webServer.trimmingCharacters(in: .whitespacesAndNewlines),
             machineID: webMachineID,
-            hostname: webHostname.trimmingCharacters(in: .whitespacesAndNewlines),
+            hostname: effectiveHostname,
             secureMode: webSecureMode
         )
         if let raw = UserDefaults.standard.string(forKey: "logLevel"),
@@ -311,6 +350,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
                     .pickerStyle(.segmented)
                     .disabled(isPending || isConnected)
                 }
+                if connectionMode == .local {
                 Section("network") {
                     let profiles = ProfileStore.loadIndexOrEmpty().map{ IdenticalTextItem($0) }
                     ForEach(profiles) { item in
@@ -451,6 +491,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
                     .tint(.accentColor)
 #endif
                 }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("device.management")
@@ -463,7 +504,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
                 }
             }
             .listEditingToolbar(
-                isVisible: !ProfileStore.loadIndexOrEmpty().isEmpty,
+                isVisible: connectionMode == .local && !ProfileStore.loadIndexOrEmpty().isEmpty,
                 placement: .cancellationAction
             )
             .alert("add_new_network", isPresented: $showNewNetworkAlert) {
@@ -561,12 +602,17 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
             webDarwinObserver = DarwinNotificationObserver(name: "\(APP_BUNDLE_ID).web-management") {
                 DispatchQueue.main.async { self.refreshWebStatus() }
             }
-            webStatusTask?.cancel()
-            webStatusTask = Task { @MainActor in
-                while !Task.isCancelled {
-                    refreshWebStatus()
-                    try? await Task.sleep(for: .seconds(2))
+        }
+        .task(id: shouldPollWebStatus) {
+            guard shouldPollWebStatus else {
+                if connectionMode != .web || !isConnected {
+                    webStatus = nil
                 }
+                return
+            }
+            while !Task.isCancelled {
+                refreshWebStatus()
+                try? await Task.sleep(for: .seconds(2))
             }
         }
         .onChange(of: scenePhase) { newPhase in
@@ -585,7 +631,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
             // External changes (e.g. Shortcuts) already saved their own options.
             refreshWebStatus()
         }
-        .task(id: lastSelected) {
+        .task(id: profileSyncTrigger) {
             await synchronizeSelectedProfile()
         }
         .onChange(of: selectedSession.session) { session in
@@ -601,8 +647,6 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
             // Release observer to remove registration
             darwinObserver = nil
             webDarwinObserver = nil
-            webStatusTask?.cancel()
-            webStatusTask = nil
             autoSaveTask?.cancel()
             autoSaveTask = nil
             Task { @MainActor in

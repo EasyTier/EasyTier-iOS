@@ -17,6 +17,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
 #endif
     @AppStorage("profilesUseICloud") var profilesUseICloud: Bool = false
     @AppStorage("selectedProfileName", store: sharedDefaults) var lastSelected: String?
+    @AppStorage("connectionMode", store: sharedDefaults) var connectionModeRaw = EasyTierConnectionMode.local.rawValue
     @AppStorage("includeAllNetworks", store: sharedDefaults) var includeAllNetworks: Bool = false
     @AppStorage("excludeLocalNetworks", store: sharedDefaults) var excludeLocalNetworks: Bool = false
     @AppStorage("excludeCellularServices", store: sharedDefaults) var excludeCellularServices: Bool = true
@@ -260,6 +261,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
             Button("reset_to_default", role: .destructive) {
                 showResetAlert = true
             }
+            .disabled(![.disconnected, .invalid].contains(manager.status))
 #if os(macOS)
             .buttonStyle(.borderless)
             .tint(.red)
@@ -429,7 +431,9 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
 
         Task { @MainActor in
             let previousSession = selectedSession.session
-            let profileNameToRestore = previousSession?.name ?? lastSelected
+            let shouldRestoreProfile = previousSession != nil
+                || connectionModeRaw != EasyTierConnectionMode.web.rawValue
+            let profileNameToRestore = shouldRestoreProfile ? (previousSession?.name ?? lastSelected) : nil
 
             do {
                 if let session = previousSession {
