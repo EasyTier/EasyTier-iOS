@@ -2,6 +2,7 @@ import AppIntents
 import EasyTierShared
 import NetworkExtension
 import SwiftUI
+import WidgetKit
 
 @available(iOS 18.0, *)
 struct NetworkProfileEntity: AppEntity {
@@ -72,7 +73,10 @@ private func prepareProfileForConnection(_ requestedProfile: NetworkProfileEntit
        defaults?.string(forKey: "connectionMode") == EasyTierConnectionMode.web.rawValue {
         guard let data = defaults?.data(forKey: "VPNConfig"),
               let options = try? JSONDecoder().decode(EasyTierOptions.self, from: data),
-              options.mode == .web else { throw IntentError.noProfileFound }
+              options.mode == .web,
+              let web = options.webManagement,
+              !web.server.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !web.machineID.isEmpty else { throw IntentError.noProfileFound }
         return
     }
     let profileName = requestedProfile?.id ?? defaults?.string(forKey: "selectedProfileName")
@@ -89,6 +93,7 @@ private func prepareProfileForConnection(_ requestedProfile: NetworkProfileEntit
         NetworkExtensionManager.saveOptions(options)
         defaults?.set(EasyTierConnectionMode.local.rawValue, forKey: "connectionMode")
         defaults?.set(profileName, forKey: "selectedProfileName")
+        WidgetCenter.shared.reloadTimelines(ofKind: "\(APP_BUNDLE_ID).widget")
         await session.close()
     } catch {
         await session.close()
