@@ -19,6 +19,9 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
     @State private var statusRequest: UInt64 = 0
     @AppStorage("connectionMode", store: UserDefaults(suiteName: APP_GROUP_ID))
     private var connectionMode = EasyTierConnectionMode.local.rawValue
+    @AppStorage("webManagementServer", store: UserDefaults(suiteName: APP_GROUP_ID))
+    private var webServer = ""
+    @State private var errorObserver: DarwinNotificationObserver?
 
     private var isConnected: Bool {
         [.connected, .disconnecting, .reasserting].contains(manager.status)
@@ -26,6 +29,14 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
 
     private var isPending: Bool {
         isPerformingAction || [.connecting, .disconnecting, .reasserting].contains(manager.status)
+    }
+
+    private var canConnect: Bool {
+        if isConnected { return true }
+        if connectionMode == EasyTierConnectionMode.web.rawValue {
+            return !webServer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return !(selectedProfileName ?? "").isEmpty
     }
 
     private var statusColor: Color {
@@ -102,9 +113,23 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
         .onChange(of: connectionMode) { _ in
             status = nil
             webStatus = nil
+            errorMessage = nil
             refreshStatus()
         }
-        .onDisappear { statusRequest &+= 1 }
+        .onAppear {
+            errorObserver = DarwinNotificationObserver(name: "\(APP_BUNDLE_ID).error") {
+                let defaults = UserDefaults(suiteName: APP_GROUP_ID)
+                if let msg = defaults?.string(forKey: "TunnelLastError") {
+                    DispatchQueue.main.async {
+                        self.errorMessage = msg
+                    }
+                }
+            }
+        }
+        .onDisappear {
+            statusRequest &+= 1
+            errorObserver = nil
+        }
     }
 
     private var statusPanel: some View {
@@ -174,7 +199,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(isConnected ? .red : .accentColor)
-            .disabled(manager.isLoading || isPending)
+            .disabled(manager.isLoading || isPending || !canConnect)
 
             Button {
                 openMainWindow()
