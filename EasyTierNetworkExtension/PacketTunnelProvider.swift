@@ -520,7 +520,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 self.failStart(generation: generation, error: message, stopNetwork: false)
                 return
             }
-            initRustLogger(level: options.logLevel)
+            initRustLogger(level: options.logLevel, maxSizeMB: options.logMaxSizeMB)
             self.startConfiguredTunnel(options: options, generation: generation)
         }
     }

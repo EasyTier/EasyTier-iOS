@@ -209,6 +209,9 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
            let logLevel = LogLevel.init(rawValue: logLevel) {
             options.logLevel = logLevel
         }
+        if UserDefaults.standard.object(forKey: "logMaxSizeMB") != nil {
+            options.logMaxSizeMB = max(0, UserDefaults.standard.integer(forKey: "logMaxSizeMB"))
+        }
         if profile.enableMagicDNS {
             options.magicDNS = true
         }

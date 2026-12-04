@@ -1,7 +1,5 @@
 use std::{
     ffi::{c_char, c_int, CStr, CString},
-    fs::File,
-    io::{self, Seek, SeekFrom, Write},
     sync::{Arc, Mutex},
 };
 
@@ -13,7 +11,6 @@ use tracing_oslog::OsLogger;
 use tracing_subscriber::layer::SubscriberExt as _;
 use uuid::Uuid;
 
-type SharedLogFile = Arc<Mutex<File>>;
 type InstanceCallback = Option<extern "C" fn(*const c_char)>;
 
 struct CoreContext {
@@ -74,8 +71,10 @@ impl RunMode {
 }
 
 mod instance;
+mod logger;
 mod web;
 use instance::InstanceCoordinator;
+use logger::{RotatingLogFile, SharedLogFile, SharedLogWriter};
 #[cfg(test)]
 use web::normalize_config_server_endpoint;
 use web::ManagedWebClient;
@@ -83,36 +82,6 @@ use web::ManagedWebClient;
 static CONTEXT: Lazy<CoreContext> = Lazy::new(CoreContext::new);
 static MODE: Lazy<Mutex<RunMode>> = Lazy::new(|| Mutex::new(RunMode::Idle));
 static LOGGER_FILE: Lazy<Mutex<Option<SharedLogFile>>> = Lazy::new(|| Mutex::new(None));
-
-#[derive(Clone)]
-struct SharedLogWriter {
-    file: SharedLogFile,
-}
-struct SharedLogWriteGuard {
-    file: SharedLogFile,
-}
-
-impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for SharedLogWriter {
-    type Writer = SharedLogWriteGuard;
-    fn make_writer(&'a self) -> Self::Writer {
-        SharedLogWriteGuard {
-            file: self.file.clone(),
-        }
-    }
-}
-
-impl Write for SharedLogWriteGuard {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.file.lock().map_err(lock_io_error)?.write(buf)
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        self.file.lock().map_err(lock_io_error)?.flush()
-    }
-}
-
-fn lock_io_error<T>(error: std::sync::PoisonError<T>) -> io::Error {
-    io::Error::new(io::ErrorKind::Other, error.to_string())
-}
 
 fn set_error(out: *mut *const c_char, message: impl ToString) {
     if out.is_null() {
@@ -147,24 +116,28 @@ pub extern "C" fn init_logger(
     path: *const c_char,
     level: *const c_char,
     subsystem: *const c_char,
+    max_bytes: u64,
     err_msg: *mut *const c_char,
 ) -> c_int {
     let result = (|| -> Result<(), String> {
         if path.is_null() || level.is_null() || subsystem.is_null() {
             return Err("logger argument is null".to_string());
         }
-        if LOGGER_FILE
-            .lock()
-            .map_err(|error| error.to_string())?
-            .is_some()
-        {
+        let mut guard = LOGGER_FILE.lock().map_err(|error| error.to_string())?;
+        if let Some(existing) = guard.as_ref() {
+            existing
+                .lock()
+                .map_err(|error| error.to_string())?
+                .set_max_bytes(max_bytes)
+                .map_err(|error| error.to_string())?;
             return Ok(());
         }
         let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
         let level = unsafe { CStr::from_ptr(level) }.to_string_lossy();
         let subsystem = unsafe { CStr::from_ptr(subsystem) }.to_string_lossy();
         let file = Arc::new(Mutex::new(
-            File::create(path.as_ref()).map_err(|error| error.to_string())?,
+            RotatingLogFile::create(path.as_ref(), max_bytes)
+                .map_err(|error| error.to_string())?,
         ));
         let collector = tracing_subscriber::registry()
             .with(tracing_subscriber::EnvFilter::new(level.as_ref()))
@@ -175,7 +148,7 @@ pub extern "C" fn init_logger(
             )
             .with(OsLogger::new(subsystem.as_ref(), "rust"));
         tracing::subscriber::set_global_default(collector).map_err(|error| error.to_string())?;
-        *LOGGER_FILE.lock().map_err(|error| error.to_string())? = Some(file);
+        *guard = Some(file);
         Ok(())
     })();
     ffi_result(result, err_msg)
@@ -191,10 +164,7 @@ pub extern "C" fn clear_logger(err_msg: *mut *const c_char) -> c_int {
                 .clone()
                 .ok_or_else(|| "logger is not initialized".to_string())?;
             let mut file = file.lock().map_err(|error| error.to_string())?;
-            file.set_len(0).map_err(|error| error.to_string())?;
-            file.seek(SeekFrom::Start(0))
-                .map_err(|error| error.to_string())?;
-            file.flush().map_err(|error| error.to_string())
+            file.clear().map_err(|error| error.to_string())
         })(),
         err_msg,
     )

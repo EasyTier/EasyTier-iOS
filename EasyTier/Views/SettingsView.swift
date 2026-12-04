@@ -8,6 +8,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
     @ObservedObject var manager: Manager
     @ObservedObject var selectedSession: SelectedProfileSession
     @AppStorage("logLevel") var logLevel: LogLevel = .info
+    @AppStorage("logMaxSizeMB") var logMaxSizeMB: Int = EasyTierOptions.defaultLogMaxSizeMB
     @AppStorage("statusRefreshInterval") var statusRefreshInterval: Double = 1.0
     @AppStorage("logPreservedLines") var logPreservedLines: Int = 1000
     @AppStorage("useRealDeviceNameAsDefault") var useRealDeviceNameAsDefault: Bool = true
@@ -185,6 +186,27 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                     }
                 }
                 .disabled(manager.status != .disconnected)
+                LabeledContent("log_max_size") {
+                    HStack {
+                        TextField(
+                            "\(EasyTierOptions.defaultLogMaxSizeMB)",
+                            value: $logMaxSizeMB,
+                            formatter: NumberFormatter(),
+                            prompt: Text("\(EasyTierOptions.defaultLogMaxSizeMB)")
+                        )
+                        .labelsHidden()
+                        .contentShape(Rectangle())
+                        .multilineTextAlignment(.trailing)
+                        .numberKeyboardType()
+                        Text(verbatim: "MB")
+                    }
+                }
+                .disabled(manager.status != .disconnected)
+                .onChange(of: logMaxSizeMB) { newValue in
+                    if newValue < 0 {
+                        logMaxSizeMB = 0
+                    }
+                }
                 LabeledContent("log_preserved_lines") {
                     TextField(
                         "1000",

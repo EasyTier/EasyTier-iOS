@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-int32_t init_logger(const char *path, const char *level, const char *subsystem, const char **err_msg);
+int32_t init_logger(const char *path, const char *level, const char *subsystem, uint64_t max_bytes, const char **err_msg);
 
 int32_t clear_logger(const char **err_msg);
 

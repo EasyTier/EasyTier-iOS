@@ -114,19 +114,23 @@ func setNonBlocking(fd: Int32) -> Bool {
     return true
 }
 
-func initRustLogger(level: LogLevel) {
+func initRustLogger(level: LogLevel, maxSizeMB: Int = EasyTierOptions.defaultLogMaxSizeMB) {
     guard let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: APP_GROUP_ID) else {
         logger.error("initRustLogger() failed: App Group container not found")
         return
     }
     let path = containerURL.appendingPathComponent(LOG_FILENAME).path
     logger.info("initRustLogger() write to: \(path, privacy: .public)")
-    
+
+    let clampedMB = UInt64(max(0, maxSizeMB))
+    let (product, overflow) = clampedMB.multipliedReportingOverflow(by: 1024 * 1024)
+    let maxBytes: UInt64 = overflow ? UInt64.max : product
+
     var errPtr: UnsafePointer<CChar>? = nil
     let ret = path.withCString { pathPtr in
         level.rawValue.withCString { levelPtr in
             loggerSubsystem.withCString { subsystemPtr in
-                return init_logger(pathPtr, levelPtr, subsystemPtr, &errPtr)
+                return init_logger(pathPtr, levelPtr, subsystemPtr, maxBytes, &errPtr)
             }
         }
     }

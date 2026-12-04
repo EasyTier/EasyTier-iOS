@@ -264,6 +264,9 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
            let level = LogLevel(rawValue: raw) {
             options.logLevel = level
         }
+        if UserDefaults.standard.object(forKey: "logMaxSizeMB") != nil {
+            options.logMaxSizeMB = max(0, UserDefaults.standard.integer(forKey: "logMaxSizeMB"))
+        }
         NetworkExtensionManager.saveOptions(options)
     }
 

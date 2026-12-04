@@ -3452,6 +3452,22 @@
         }
       }
     },
+    "log_max_size" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log Size Limit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志大小限制"
+          }
+        }
+      }
+    },
     "log_preserved_lines" : {
       "localizations" : {
         "en" : {
@@ -3489,13 +3505,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The logs exported here are from the running Network Extension and should be distinguished from the core logs exported in the Logs tab."
+            "value" : "Set Log Size Limit to 0 for unlimited core logs; otherwise, older logs are automatically trimmed when the limit is exceeded. The logs exported here are from the running Network Extension and should be distinguished from the core logs exported in the Logs tab."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此处导出的日志为 Network Extension 的完整日志，仅能在运行时导出，应与“日志”标签页中导出的核心日志加以区分。"
+            "value" : "将日志大小限制设为 0 表示不限制核心日志大小；否则超出限制时会自动滚动删除旧日志。此处导出的日志为 Network Extension 的完整日志，仅能在运行时导出，应与“日志”标签页中导出的核心日志加以区分。"
           }
         }
       }

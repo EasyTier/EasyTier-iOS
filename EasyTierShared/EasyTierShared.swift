@@ -46,6 +46,8 @@ public struct WebManagementOptions: Codable, Equatable {
 }
 
 public struct EasyTierOptions: Codable {
+    public static let defaultLogMaxSizeMB: Int = 10
+
     public var mode: EasyTierConnectionMode = .local
     public var webManagement: WebManagementOptions?
     public var config: String = ""
@@ -54,13 +56,14 @@ public struct EasyTierOptions: Codable {
     public var mtu: Int?
     public var routes: [String] = []
     public var logLevel: LogLevel = .info
+    public var logMaxSizeMB: Int = EasyTierOptions.defaultLogMaxSizeMB
     public var magicDNS: Bool = false
     public var dns: [String] = []
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case mode, webManagement, config, ipv4, ipv6, mtu, routes, logLevel, magicDNS, dns
+        case mode, webManagement, config, ipv4, ipv6, mtu, routes, logLevel, logMaxSizeMB, magicDNS, dns
     }
 
     public init(from decoder: Decoder) throws {
@@ -73,6 +76,7 @@ public struct EasyTierOptions: Codable {
         mtu = try container.decodeIfPresent(Int.self, forKey: .mtu)
         routes = try container.decodeIfPresent([String].self, forKey: .routes) ?? []
         logLevel = try container.decodeIfPresent(LogLevel.self, forKey: .logLevel) ?? .info
+        logMaxSizeMB = max(0, try container.decodeIfPresent(Int.self, forKey: .logMaxSizeMB) ?? Self.defaultLogMaxSizeMB)
         magicDNS = try container.decodeIfPresent(Bool.self, forKey: .magicDNS) ?? false
         dns = try container.decodeIfPresent([String].self, forKey: .dns) ?? []
     }

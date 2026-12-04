@@ -19,6 +19,7 @@ class LogTailer: ObservableObject {
     
     private var fileHandle: FileHandle?
     private var source: DispatchSourceFileSystemObject?
+    private var lastOffset: UInt64 = 0
     
     /// Starts watching a specific file in an App Group
     func startWatching(appGroupID: String, filename: String, fromStart: Bool) {
@@ -40,12 +41,12 @@ class LogTailer: ObservableObject {
             
             // Initial Read
             if fromStart {
-                let data = handle.readDataToEndOfFile()
-                if let str = String(data: data, encoding: .utf8) {
-                    updateLog(str, replaceAll: true)
-                }
+                let data = try handle.readToEnd() ?? Data()
+                lastOffset = try handle.offset()
+                let str = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                updateLog(str, replaceAll: true)
             } else {
-                handle.seekToEndOfFile()
+                lastOffset = try handle.seekToEnd()
             }
             
             // Setup DispatchSource to watch for writes
@@ -77,23 +78,40 @@ class LogTailer: ObservableObject {
     
     private func readNewData() {
         guard let handle = fileHandle else { return }
-        
-        // Read only what has been appended
-        let data = handle.readDataToEndOfFile()
-        
-        if let newString = String(data: data, encoding: .utf8), !newString.isEmpty {
-            updateLog(newString)
+
+        do {
+            let fileSize = try handle.seekToEnd()
+            if fileSize < lastOffset {
+                try handle.seek(toOffset: 0)
+                let data = try handle.readToEnd() ?? Data()
+                lastOffset = try handle.offset()
+                let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                updateLog(text, replaceAll: true)
+            } else {
+                try handle.seek(toOffset: lastOffset)
+                let data = try handle.readToEnd() ?? Data()
+                lastOffset = try handle.offset()
+                if !data.isEmpty {
+                    let newString = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                    if !newString.isEmpty {
+                        updateLog(newString)
+                    }
+                }
+            }
+        } catch {
+            errorMessage = .init("Could not read log file: \(error.localizedDescription)")
         }
     }
-    
+
     private func updateLog(_ logs: String, replaceAll: Bool = false) {
+        let maxLines = max(1, logPreservedLines)
         let newLines = logs
             .split(separator: "\n")
-            .suffix(logPreservedLines)
+            .suffix(maxLines)
             .map { LogLine(text: String($0)) }
         let lines =
             (replaceAll ? [] : self.logContent).suffix(
-                logPreservedLines - newLines.count
+                max(0, maxLines - newLines.count)
             ) + newLines
 
         if Thread.isMainThread {
@@ -109,6 +127,7 @@ class LogTailer: ObservableObject {
         source?.cancel()
         source = nil
         fileHandle = nil
+        lastOffset = 0
         isWatching = false
     }
 
@@ -157,5 +176,6 @@ class LogTailer: ObservableObject {
         source?.cancel()
         source = nil
         fileHandle = nil
+        lastOffset = 0
     }
 }

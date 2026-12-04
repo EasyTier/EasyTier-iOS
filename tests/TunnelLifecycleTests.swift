@@ -62,6 +62,7 @@ extension PacketTunnelProvider {
         """.utf8)
         var options = try JSONDecoder().decode(EasyTierOptions.self, from: legacy)
         precondition(options.webManagement?.secureMode == false)
+        precondition(options.logMaxSizeMB == EasyTierOptions.defaultLogMaxSizeMB)
         precondition(!WebManagementOptions().secureMode)
 
         // Exercise the persisted payload and the production Swift -> C call,
@@ -89,6 +90,34 @@ extension PacketTunnelProvider {
             }
         }
         print("PASS: legacy Web options, secure mode persistence, secure mode startup FFI")
+    }
+
+    fileprivate static func runLogLimitTests() throws {
+        var options = EasyTierOptions()
+        precondition(options.logMaxSizeMB == 10)
+        options.logMaxSizeMB = 0
+        let restoredZero = try JSONDecoder().decode(EasyTierOptions.self, from: JSONEncoder().encode(options))
+        precondition(restoredZero.logMaxSizeMB == 0)
+
+        options.logMaxSizeMB = 24
+        let restoredCustom = try JSONDecoder().decode(EasyTierOptions.self, from: JSONEncoder().encode(options))
+        precondition(restoredCustom.logMaxSizeMB == 24)
+
+        let negativeJSON = Data("{\"logMaxSizeMB\":-5}".utf8)
+        let decodedNegative = try JSONDecoder().decode(EasyTierOptions.self, from: negativeJSON)
+        precondition(decodedNegative.logMaxSizeMB == 0)
+
+        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: APP_GROUP_ID) != nil {
+            initRustLogger(level: .info, maxSizeMB: 16)
+            precondition(test_last_log_max_bytes() == 16 * 1024 * 1024)
+            initRustLogger(level: .info, maxSizeMB: -1)
+            precondition(test_last_log_max_bytes() == 0)
+        } else {
+            // Fallback when running outside an App Group-entitled bundle.
+            precondition(init_logger("/tmp/test.log", "info", "test", 16 * 1024 * 1024, nil) == 0)
+            precondition(test_last_log_max_bytes() == 16 * 1024 * 1024)
+        }
+        print("PASS: log size limit defaults, persistence, FFI conversion")
     }
 
     fileprivate static func runLifecycleTests() {
@@ -341,6 +370,7 @@ extension PacketTunnelProvider {
 private enum TunnelLifecycleTests {
     static func main() throws {
         try PacketTunnelProvider.runWebSecureModeTests()
+        try PacketTunnelProvider.runLogLimitTests()
         PacketTunnelProvider.runLifecycleTests()
     }
 }

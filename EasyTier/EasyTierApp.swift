@@ -48,6 +48,7 @@ struct EasyTierApp: App {
     init() {
         let values: [String: Any] = [
             "logLevel": LogLevel.info.rawValue,
+            "logMaxSizeMB": EasyTierOptions.defaultLogMaxSizeMB,
             "statusRefreshInterval": 1.0,
             "logPreservedLines": 1000,
             "useRealDeviceNameAsDefault": true,
