@@ -8,12 +8,14 @@ import EasyTierShared
 struct VPNStatusEntry: TimelineEntry {
     let date: Date
     let isConnected: Bool
+    let isWebMode: Bool
     let profileName: String
     let ipAddress: String?
     
-    init(date: Date, isConnected: Bool, profileName: String, ipAddress: String? = nil) {
+    init(date: Date, isConnected: Bool, isWebMode: Bool = false, profileName: String, ipAddress: String? = nil) {
         self.date = date
         self.isConnected = isConnected
+        self.isWebMode = isWebMode
         self.profileName = profileName
         self.ipAddress = ipAddress
     }
@@ -27,16 +29,20 @@ struct VPNStatusProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @Sendable @escaping (VPNStatusEntry) -> Void) {
         Task {
             let isConnected = await fetchConnectionStatus()
-            let profileName = fetchProfileName()
-            completion(VPNStatusEntry(date: Date(), isConnected: isConnected, profileName: profileName, ipAddress: getIPv4Address()))
+            let options = getOptions()
+            let isWebMode = options?.mode == .web
+            let profileName = fetchProfileName(options: options)
+            completion(VPNStatusEntry(date: Date(), isConnected: isConnected, isWebMode: isWebMode, profileName: profileName, ipAddress: options?.ipv4))
         }
     }
 
     func getTimeline(in context: Context, completion: @Sendable @escaping (Timeline<VPNStatusEntry>) -> Void) {
         Task {
             let isConnected = await fetchConnectionStatus()
-            let profileName = fetchProfileName()
-            let entry = VPNStatusEntry(date: Date(), isConnected: isConnected, profileName: profileName, ipAddress: getIPv4Address())
+            let options = getOptions()
+            let isWebMode = options?.mode == .web
+            let profileName = fetchProfileName(options: options)
+            let entry = VPNStatusEntry(date: Date(), isConnected: isConnected, isWebMode: isWebMode, profileName: profileName, ipAddress: options?.ipv4)
             let nextRefresh = Date().addingTimeInterval(300)
             completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
         }
@@ -67,8 +73,8 @@ struct VPNStatusProvider: TimelineProvider {
         }
     }
 
-    private func fetchProfileName() -> String {
-        if getOptions()?.mode == .web { return String(localized: "web_management.title") }
+    private func fetchProfileName(options: EasyTierOptions? = nil) -> String {
+        if (options ?? getOptions())?.mode == .web { return String(localized: "web_management.title") }
         let defaults = UserDefaults(suiteName: APP_GROUP_ID)
         return defaults?.string(forKey: "selectedProfileName") ?? ""
     }
@@ -119,7 +125,7 @@ struct VPNStatusWidgetView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
 
-            if entry.isConnected {
+            if entry.isConnected, !entry.isWebMode {
                 Text(entry.ipAddress ?? "DHCP")
                     .font(family == .systemSmall ? .subheadline : .callout)
                     .foregroundStyle(.secondary)

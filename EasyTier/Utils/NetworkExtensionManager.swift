@@ -225,10 +225,16 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
     static func saveOptions(_ options: EasyTierOptions) {
         // Save config to App Group for Widget use
         let defaults = UserDefaults(suiteName: APP_GROUP_ID)
+        let previousOptions = defaults?.data(forKey: "VPNConfig").flatMap {
+            try? JSONDecoder().decode(EasyTierOptions.self, from: $0)
+        }
         if let configData = try? JSONEncoder().encode(options) {
             logger.debug("save options: \(configData.string ?? "nil")")
             defaults?.set(configData, forKey: "VPNConfig")
             defaults?.synchronize()
+            if previousOptions?.mode != options.mode || previousOptions?.ipv4 != options.ipv4 {
+                WidgetCenter.shared.reloadTimelines(ofKind: "\(APP_BUNDLE_ID).widget")
+            }
         }
     }
     
