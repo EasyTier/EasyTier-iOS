@@ -162,18 +162,10 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         Self.logger.info("load()")
         do {
             let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-            var keptManagers: [NETunnelProviderManager] = []
-            var seenBundleIDs: Set<String> = []
-            for m in managers {
-                if let bundleID = providerBundleIdentifier(of: m),
-                   EasyTierCoreVersion(providerBundleIdentifier: bundleID) != nil,
-                   !seenBundleIDs.contains(bundleID) {
-                    seenBundleIDs.insert(bundleID)
-                    keptManagers.append(m)
-                } else {
-                    try? await m.removeFromPreferences()
-                    Self.logger.info("load() removed duplicate or unknown profile")
-                }
+            let (keptManagers, duplicateManagers) = deduplicateTunnelManagers(managers)
+            for m in duplicateManagers {
+                try? await m.removeFromPreferences()
+                Self.logger.info("load() removed duplicate or unknown profile")
             }
 
             let defaults = UserDefaults(suiteName: APP_GROUP_ID)
@@ -497,6 +489,12 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
             throw NEManagerError.coreSwitchWhileActive
         }
         let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+        let hasTargetManager = managers.contains {
+            providerBundleIdentifier(of: $0) == version.providerBundleIdentifier
+        }
+        if !hasTargetManager && (version != coreVersion || !managers.isEmpty) {
+            _ = try await NetworkExtensionManager.install(for: version)
+        }
         for m in managers where providerBundleIdentifier(of: m) != version.providerBundleIdentifier {
             if m.isOnDemandEnabled {
                 m.isOnDemandEnabled = false

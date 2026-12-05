@@ -406,7 +406,7 @@ async fn same_id_overwrite_waits_for_the_old_claim_and_only_admits_the_latest() 
     assert!(second.await.is_err());
     assert_eq!(
         hooks.state.lock().unwrap().unclaimed_run,
-        Some((config.get_id(), original))
+        Some(RunReservation::Unclaimed(config.get_id(), original))
     );
     // The old RPC may insert only after the replacements reach pre-run.
     run_instance(&hooks.manager, config.clone())
@@ -458,7 +458,7 @@ async fn waiting_overwrite_times_out_without_releasing_the_old_reservation() {
     );
     assert_eq!(
         hooks.state.lock().unwrap().unclaimed_run,
-        Some((config.get_id(), original))
+        Some(RunReservation::Unclaimed(config.get_id(), original))
     );
     assert!(hooks.claim_setup(config.get_id()).is_err());
 }
@@ -473,7 +473,7 @@ async fn delete_hook_does_not_release_or_cancel_an_unclaimed_run() {
     assert_eq!(hooks.current_id(), Some(config.get_id()));
     assert_eq!(
         hooks.state.lock().unwrap().unclaimed_run,
-        Some((config.get_id(), generation))
+        Some(RunReservation::Unclaimed(config.get_id(), generation))
     );
     assert!(hooks.reserve(&self::config()).await.is_err());
     run_instance(&hooks.manager, config.clone())
@@ -1164,4 +1164,80 @@ async fn local_config_uses_shared_readiness_acknowledgement_and_updates() {
         .unwrap();
     assert!(coordinator.current_id().is_none());
     assert!(coordinator.complete_setup(generation, Ok(())).is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn superseded_claim_waits_to_release_admission_until_cleanup_finishes() {
+    use std::sync::mpsc;
+
+    let coordinator = hooks();
+    let cfg1 = config();
+    let id = cfg1.get_id();
+    coordinator.reserve(&cfg1).await.unwrap();
+    let gen1 = coordinator.status().unwrap().generation;
+    run_instance(&coordinator.manager, cfg1.clone()).unwrap();
+    assert_eq!(instance_ids(&coordinator.manager), vec![id]);
+
+    let cfg2 = TomlConfigLoader::new_from_str(&format!(
+        "instance_id = '{id}'\nipv4 = '10.42.0.2/24'\nlisteners = []\n[flags]\nno_tun = true\nenable_ipv6 = false\n"
+    ))
+    .unwrap();
+    let coord_for_reserve = coordinator.clone();
+    let cfg2_for_reserve = cfg2.clone();
+    let replacement = tokio::spawn(async move { coord_for_reserve.reserve(&cfg2_for_reserve).await });
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while coordinator.status().unwrap().generation == gen1 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    let gen2 = coordinator.status().unwrap().generation;
+    assert_ne!(gen2, gen1);
+    assert!(!replacement.is_finished());
+
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let release_rx = Arc::new(Mutex::new(Some(release_rx)));
+    *coordinator.before_superseded_delete.lock().unwrap() = Some(Arc::new(move || {
+        entered_tx.send(()).unwrap();
+        if let Some(rx) = release_rx.lock().unwrap().take() {
+            rx.recv().unwrap();
+        }
+    }));
+
+    let coord_for_claim = coordinator.clone();
+    let stale_claim = tokio::spawn(async move { coord_for_claim.wait_for_setup(&id).await });
+
+    tokio::task::spawn_blocking(move || entered_rx.recv().unwrap())
+        .await
+        .unwrap();
+
+    // Even after claim_setup unlocks state and enters cleanup, the replacement
+    // must remain blocked until deletion completes.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!replacement.is_finished());
+    assert!(matches!(
+        coordinator.state.lock().unwrap().unclaimed_run,
+        Some(RunReservation::CleaningUp(cid, cgen)) if cid == id && cgen == gen1
+    ));
+
+    release_tx.send(()).unwrap();
+    *coordinator.before_superseded_delete.lock().unwrap() = None;
+
+    let stale_result = stale_claim.await.unwrap();
+    assert_eq!(stale_result, Err("network instance was superseded".into()));
+    replacement.await.unwrap().unwrap();
+    assert!(instance_ids(&coordinator.manager).is_empty());
+
+    run_instance(&coordinator.manager, cfg2).unwrap();
+    let (instance, _) = coordinator.claim_setup(id).unwrap();
+    assert_eq!(instance.generation, gen2);
+    assert_eq!(instance_ids(&coordinator.manager), vec![id]);
+
+    coordinator.stop();
+    delete_instances(&coordinator.manager, vec![id])
+        .await
+        .unwrap();
 }

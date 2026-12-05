@@ -98,13 +98,28 @@ struct PendingSetup {
     sender: oneshot::Sender<Result<(), String>>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RunReservation {
+    Unclaimed(Uuid, u64),
+    CleaningUp(Uuid, u64),
+}
+
+impl RunReservation {
+    fn id(self) -> Uuid {
+        match self {
+            Self::Unclaimed(id, _) | Self::CleaningUp(id, _) => id,
+        }
+    }
+}
+
 #[derive(Default)]
 struct State {
     active: Option<Instance>,
     pending: Option<PendingSetup>,
     // Upstream post-run carries only an ID. Keep its generation reserved until
-    // that callback claims it, including across same-ID overwrites.
-    unclaimed_run: Option<(Uuid, u64)>,
+    // that callback claims it (and through superseded cleanup), including across
+    // same-ID overwrites.
+    unclaimed_run: Option<RunReservation>,
     stopping: bool,
     error: Option<String>,
     generation: u64,
@@ -116,6 +131,25 @@ pub(super) struct InstanceCoordinator {
     callback: InstanceCallback,
     state: Mutex<State>,
     setup_changed: Notify,
+    #[cfg(test)]
+    before_superseded_delete: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+}
+
+struct CleanupReservationGuard<'a> {
+    coordinator: &'a InstanceCoordinator,
+    id: Uuid,
+    generation: u64,
+}
+
+impl Drop for CleanupReservationGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.coordinator.state.lock() {
+            if state.unclaimed_run == Some(RunReservation::CleaningUp(self.id, self.generation)) {
+                state.unclaimed_run = None;
+            }
+        }
+        self.coordinator.setup_changed.notify_waiters();
+    }
 }
 
 impl TunnelOptions {
@@ -144,6 +178,8 @@ impl InstanceCoordinator {
             callback,
             state: Mutex::new(State::default()),
             setup_changed: Notify::new(),
+            #[cfg(test)]
+            before_superseded_delete: Mutex::new(None),
         }
     }
 
@@ -256,14 +292,12 @@ impl InstanceCoordinator {
             }
             return Err("tunnel session is stopping".into());
         }
-        let (reserved_id, generation) = state
-            .unclaimed_run
-            .ok_or("network instance setup is already being handled")?;
+        let Some(RunReservation::Unclaimed(reserved_id, generation)) = state.unclaimed_run else {
+            return Err("network instance setup is already being handled".into());
+        };
         if reserved_id != id {
             return Err("network instance was superseded".into());
         }
-        state.unclaimed_run = None;
-        self.setup_changed.notify_waiters();
         if let Some(active) = state
             .active
             .as_mut()
@@ -273,13 +307,26 @@ impl InstanceCoordinator {
             // absence from the manager means removal, not delayed insertion.
             active.phase = InstancePhase::initializing();
             let instance = active.clone();
+            state.unclaimed_run = None;
+            self.setup_changed.notify_waiters();
             let (sender, receiver) = oneshot::channel();
             state.pending = Some(PendingSetup { generation, sender });
             return Ok((instance, receiver));
         }
         // An overwrite may supersede this reservation before insertion.
-        // No replacement can be admitted until this lock is released.
+        // Keep the reservation marked as cleaning up until deletion finishes
+        // so a same-ID replacement cannot be admitted and then deleted.
+        state.unclaimed_run = Some(RunReservation::CleaningUp(id, generation));
         drop(state);
+        let _cleanup_guard = CleanupReservationGuard {
+            coordinator: self,
+            id,
+            generation,
+        };
+        #[cfg(test)]
+        if let Some(hook) = self.before_superseded_delete.lock().unwrap().clone() {
+            hook();
+        }
         #[cfg(not(feature = "core-preview"))]
         self.manager
             .delete_network_instance(vec![id])
@@ -594,8 +641,8 @@ impl InstanceCoordinator {
             if state.stopping {
                 return Err("tunnel session is stopping".into());
             }
-            if state.unclaimed_run.is_some_and(|(id, _)| {
-                id != config.get_id() || state.active.as_ref().map(|v| v.id) != Some(id)
+            if state.unclaimed_run.is_some_and(|r| {
+                r.id() != config.get_id() || state.active.as_ref().map(|v| v.id) != Some(r.id())
             }) {
                 return Err("another network instance start is awaiting its post-run hook".into());
             }
@@ -631,7 +678,7 @@ impl InstanceCoordinator {
                 InstancePhase::reserved()
             };
             if !waiting_for_post {
-                state.unclaimed_run = Some((config.get_id(), generation));
+                state.unclaimed_run = Some(RunReservation::Unclaimed(config.get_id(), generation));
             }
             state.error = None;
             state.events = None;
@@ -671,12 +718,15 @@ impl InstanceCoordinator {
                     }
                     match state.unclaimed_run {
                         None => {
-                            state.unclaimed_run = Some((config.get_id(), generation));
+                            state.unclaimed_run =
+                                Some(RunReservation::Unclaimed(config.get_id(), generation));
                             state.active.as_mut().unwrap().phase = InstancePhase::reserved();
                             self.setup_changed.notify_waiters();
                             return Ok(());
                         }
-                        Some((_, reserved)) if reserved == generation => return Ok(()),
+                        Some(RunReservation::Unclaimed(_, reserved)) if reserved == generation => {
+                            return Ok(())
+                        }
                         _ => {}
                     }
                 }

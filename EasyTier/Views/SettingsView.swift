@@ -99,12 +99,20 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                     // resetting unrelated settings must not switch backends.
                     UserDefaults.standard.set(currentProfileStorage, forKey: "profilesUseICloud")
                     UserDefaults.standard.synchronize()
+                    let currentCoreVersion = manager.coreVersion
                     if let sharedDefaults {
                         sharedDefaults.removePersistentDomain(forName: APP_GROUP_ID)
+                        sharedDefaults.set(currentCoreVersion.rawValue, forKey: EasyTierCoreVersion.storageKey)
                         sharedDefaults.synchronize()
                     }
                     Task {
-                        try? await manager.setCoreVersion(.defaultVersion)
+                        do {
+                            try await manager.setCoreVersion(.defaultVersion)
+                        } catch {
+                            await MainActor.run {
+                                settingsErrorMessage = .init(String(localized: "core_version_switch_failed"))
+                            }
+                        }
                     }
                 },
                 secondaryButton: .cancel(),

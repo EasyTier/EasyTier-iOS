@@ -330,14 +330,50 @@ public func providerBundleIdentifier(of manager: NETunnelProviderManager) -> Str
     (manager.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier
 }
 
+private let activeTunnelStatuses: Set<NEVPNStatus> = [
+    .connecting, .connected, .reasserting, .disconnecting
+]
+
+public func deduplicateTunnelManagers(
+    _ managers: [NETunnelProviderManager]
+) -> (kept: [NETunnelProviderManager], toRemove: [NETunnelProviderManager]) {
+    var grouped: [String: [NETunnelProviderManager]] = [:]
+    var orderedBundleIDs: [String] = []
+    var toRemove: [NETunnelProviderManager] = []
+
+    for manager in managers {
+        guard let bundleID = providerBundleIdentifier(of: manager),
+              EasyTierCoreVersion(providerBundleIdentifier: bundleID) != nil else {
+            toRemove.append(manager)
+            continue
+        }
+        if grouped[bundleID] == nil {
+            orderedBundleIDs.append(bundleID)
+        }
+        grouped[bundleID, default: []].append(manager)
+    }
+
+    var kept: [NETunnelProviderManager] = []
+    for bundleID in orderedBundleIDs {
+        guard let candidates = grouped[bundleID], !candidates.isEmpty else { continue }
+        let selected = candidates.first(where: { activeTunnelStatuses.contains($0.connection.status) })
+            ?? candidates[0]
+        kept.append(selected)
+        for candidate in candidates where candidate !== selected {
+            toRemove.append(candidate)
+        }
+    }
+
+    return (kept, toRemove)
+}
+
 public func resolveTunnelManager(
     from managers: [NETunnelProviderManager],
     preferredVersion: EasyTierCoreVersion? = nil
 ) -> NETunnelProviderManager? {
-    let activeStatuses: Set<NEVPNStatus> = [.connecting, .connected, .reasserting, .disconnecting]
     if let active = managers.first(where: {
         EasyTierCoreVersion(providerBundleIdentifier: providerBundleIdentifier(of: $0)) != nil
-            && activeStatuses.contains($0.connection.status)
+            && activeTunnelStatuses.contains($0.connection.status)
     }) {
         return active
     }

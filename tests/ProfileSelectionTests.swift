@@ -587,6 +587,51 @@ private enum ProfileSelectionTests {
         precondition(resolveTunnelManager(from: [stableManager, previewManager], preferredVersion: .preview) === previewManager)
         precondition(resolveTunnelManager(from: [stableManager], preferredVersion: .preview) == nil)
 
+        final class MockVPNConnection: NEVPNConnection {
+            private let mockStatus: NEVPNStatus
+            init(status: NEVPNStatus) {
+                self.mockStatus = status
+                super.init()
+            }
+            override var status: NEVPNStatus { mockStatus }
+        }
+
+        final class MockTunnelManager: NETunnelProviderManager {
+            private let mockConnection: NEVPNConnection
+            init(bundleID: String?, status: NEVPNStatus) {
+                self.mockConnection = MockVPNConnection(status: status)
+                super.init()
+                if let bundleID {
+                    let proto = NETunnelProviderProtocol()
+                    proto.providerBundleIdentifier = bundleID
+                    self.protocolConfiguration = proto
+                }
+            }
+            override var connection: NEVPNConnection { mockConnection }
+        }
+
+        let disconnectedDup = MockTunnelManager(bundleID: EasyTierCoreVersion.stable.providerBundleIdentifier, status: .disconnected)
+        let connectedDup = MockTunnelManager(bundleID: EasyTierCoreVersion.stable.providerBundleIdentifier, status: .connected)
+        let previewDisconnected = MockTunnelManager(bundleID: EasyTierCoreVersion.preview.providerBundleIdentifier, status: .disconnected)
+        let previewDisconnected2 = MockTunnelManager(bundleID: EasyTierCoreVersion.preview.providerBundleIdentifier, status: .disconnected)
+        let unknownProfile = MockTunnelManager(bundleID: "cn.easytier.unknown", status: .connected)
+
+        let dedupResult = deduplicateTunnelManagers([
+            disconnectedDup,
+            connectedDup,
+            previewDisconnected,
+            previewDisconnected2,
+            unknownProfile,
+        ])
+        precondition(dedupResult.kept.count == 2)
+        precondition(dedupResult.kept[0] === connectedDup)
+        precondition(dedupResult.kept[1] === previewDisconnected)
+        precondition(dedupResult.toRemove.count == 3)
+        precondition(dedupResult.toRemove.contains(where: { $0 === disconnectedDup }))
+        precondition(dedupResult.toRemove.contains(where: { $0 === previewDisconnected2 }))
+        precondition(dedupResult.toRemove.contains(where: { $0 === unknownProfile }))
+        precondition(resolveTunnelManager(from: dedupResult.kept, preferredVersion: .preview) === connectedDup)
+
         print("PASS: profile load/save failure recovery, retry and reselection, cancelled sync ownership, no-op sync during manual selection/rename, stale saves, external selection sync, superseded opens, Web config preservation, close/activate races, manual selection ownership, local mode preparation, dual-core resolution")
     }
 }
