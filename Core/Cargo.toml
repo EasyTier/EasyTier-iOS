@@ -6,6 +6,9 @@ edition = "2021"
 [lib]
 crate-type = ["staticlib"]
 
+[features]
+core-preview = []
+
 [profile.release]
 strip = "none"
 

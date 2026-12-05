@@ -3,7 +3,11 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use easytier::{common::config::TomlConfigLoader, instance_manager::NetworkInstanceManager};
+#[cfg(not(feature = "core-preview"))]
+use easytier::instance_manager::NetworkInstanceManager;
+#[cfg(feature = "core-preview")]
+use easytier::instance::factory::{native_instance_manager, NativeInstanceManager as NetworkInstanceManager};
+use easytier::common::config::TomlConfigLoader;
 use once_cell::sync::Lazy;
 use serde::Serialize;
 use tokio::runtime::Runtime;
@@ -47,10 +51,40 @@ impl ManagedInstance {
         self.coordinator.stop();
         self.monitor.abort();
         let manager = &self.coordinator.manager;
-        manager
-            .delete_network_instance(manager.list_network_instance_ids())
-            .map(|_| ())
-            .map_err(|error| error.to_string())
+        #[cfg(not(feature = "core-preview"))]
+        {
+            manager
+                .delete_network_instance(manager.list_network_instance_ids())
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        }
+        #[cfg(feature = "core-preview")]
+        {
+            let ids = manager.instance_ids();
+            let manager = manager.clone();
+            block_on_core(async move {
+                manager
+                    .delete_network_instances(ids)
+                    .await
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            })
+        }
+    }
+}
+
+#[cfg(feature = "core-preview")]
+pub(crate) fn block_on_core<F, T>(future: F) -> T
+where
+    F: std::future::Future<Output = T> + Send + 'static,
+    T: Send + 'static,
+{
+    if tokio::runtime::Handle::try_current().is_ok() {
+        std::thread::spawn(move || CONTEXT.runtime.block_on(future))
+            .join()
+            .expect("core runtime thread panicked")
+    } else {
+        CONTEXT.runtime.block_on(future)
     }
 }
 
@@ -200,8 +234,12 @@ pub extern "C" fn run_network_instance(
             if !matches!(*mode, RunMode::Idle) {
                 return Err("another EasyTier mode is already running".to_string());
             }
+            #[cfg(not(feature = "core-preview"))]
+            let manager = NetworkInstanceManager::new();
+            #[cfg(feature = "core-preview")]
+            let manager = native_instance_manager();
             let coordinator = Arc::new(InstanceCoordinator::new(
-                Arc::new(NetworkInstanceManager::new()),
+                Arc::new(manager),
                 callback,
             ));
             CONTEXT.runtime.block_on(coordinator.start_local(config))?;
@@ -425,8 +463,14 @@ pub extern "C" fn get_running_info(json: *mut *const c_char, err_msg: *mut *cons
                 return Err("json is null".to_string());
             }
             let (manager, id) = active_instance()?;
+            #[cfg(not(feature = "core-preview"))]
             let infos = manager
                 .collect_network_infos_sync()
+                .map_err(|error| error.to_string())?;
+            #[cfg(feature = "core-preview")]
+            let infos = CONTEXT
+                .runtime
+                .block_on(manager.collect_network_infos())
                 .map_err(|error| error.to_string())?;
             let info = infos
                 .get(&id)

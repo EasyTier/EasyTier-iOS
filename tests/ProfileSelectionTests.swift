@@ -1,4 +1,5 @@
 import Foundation
+import NetworkExtension
 import EasyTierShared
 
 // Compile the production Dashboard profile workflows with in-memory documents
@@ -547,6 +548,45 @@ private enum ProfileSelectionTests {
         precondition(NetworkExtensionManager.savedOptions.mode == .local)
         precondition(NetworkExtensionManager.savedOptions.config == "A")
 
-        print("PASS: profile load/save failure recovery, retry and reselection, cancelled sync ownership, no-op sync during manual selection/rename, stale saves, external selection sync, superseded opens, Web config preservation, close/activate races, manual selection ownership, local mode preparation")
+        // Dual-core version metadata and manager resolution.
+        precondition(EasyTierCoreVersion.defaultVersion == .stable)
+        precondition(EasyTierCoreVersion.stable.versionNumber == "2.6.4")
+        precondition(EasyTierCoreVersion.preview.versionNumber == "2.7.1")
+        precondition(EasyTierCoreVersion.stable.commitID == "8428a89d")
+        precondition(EasyTierCoreVersion.preview.commitID == "0d9c52b1")
+        precondition(EasyTierCoreVersion.stable.detailedVersion == "2.6.4 (8428a89d)")
+        precondition(EasyTierCoreVersion.preview.detailedVersion == "2.7.1 (0d9c52b1)")
+        precondition(EasyTierCoreVersion.stable.providerBundleIdentifier == "cn.easytier.tunnel")
+        precondition(EasyTierCoreVersion.preview.providerBundleIdentifier == "cn.easytier.tunnel.preview")
+        precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.tunnel") == .stable)
+        precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.tunnel.preview") == .preview)
+        precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.unknown") == nil)
+        precondition(EasyTierCoreVersion(providerBundleIdentifier: nil) == nil)
+
+        let suiteName = "easytier.test.\(UUID().uuidString)"
+        let testDefaults = UserDefaults(suiteName: suiteName)!
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+        precondition(EasyTierCoreVersion.current(defaults: testDefaults) == .stable)
+        testDefaults.set(EasyTierCoreVersion.preview.rawValue, forKey: EasyTierCoreVersion.storageKey)
+        precondition(EasyTierCoreVersion.current(defaults: testDefaults) == .preview)
+        testDefaults.set("invalid-value", forKey: EasyTierCoreVersion.storageKey)
+        precondition(EasyTierCoreVersion.current(defaults: testDefaults) == .stable)
+
+        let stableManager = NETunnelProviderManager()
+        let stableProto = NETunnelProviderProtocol()
+        stableProto.providerBundleIdentifier = EasyTierCoreVersion.stable.providerBundleIdentifier
+        stableManager.protocolConfiguration = stableProto
+
+        let previewManager = NETunnelProviderManager()
+        let previewProto = NETunnelProviderProtocol()
+        previewProto.providerBundleIdentifier = EasyTierCoreVersion.preview.providerBundleIdentifier
+        previewManager.protocolConfiguration = previewProto
+
+        precondition(providerBundleIdentifier(of: stableManager) == "cn.easytier.tunnel")
+        precondition(resolveTunnelManager(from: [stableManager, previewManager], preferredVersion: .stable) === stableManager)
+        precondition(resolveTunnelManager(from: [stableManager, previewManager], preferredVersion: .preview) === previewManager)
+        precondition(resolveTunnelManager(from: [stableManager], preferredVersion: .preview) == nil)
+
+        print("PASS: profile load/save failure recovery, retry and reselection, cancelled sync ownership, no-op sync during manual selection/rename, stale saves, external selection sync, superseded opens, Web config preservation, close/activate races, manual selection ownership, local mode preparation, dual-core resolution")
     }
 }

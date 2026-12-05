@@ -62,6 +62,7 @@ struct EasyTierApp: App {
             "excludeAPNs": true,
             "excludeDeviceCommunication": true,
             "enforceRoutes": false,
+            EasyTierCoreVersion.storageKey: EasyTierCoreVersion.defaultVersion.rawValue,
         ]
         UserDefaults.standard.register(defaults: values)
         UserDefaults(suiteName: APP_GROUP_ID)?.register(defaults: sharedValues)

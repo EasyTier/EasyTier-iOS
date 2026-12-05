@@ -17,6 +17,7 @@ protocol NetworkExtensionManagerProtocol: ObservableObject {
     var connectedDate: Date? { get }
     var isLoading: Bool { get }
     var isAlwaysOnEnabled: Bool { get set }
+    var coreVersion: EasyTierCoreVersion { get }
     
     func load() async throws
     @MainActor
@@ -30,6 +31,8 @@ protocol NetworkExtensionManagerProtocol: ObservableObject {
     func exportExtensionLogs() async throws -> URL
     @MainActor
     func setAlwaysOnEnabled(_ enabled: Bool) async throws
+    @MainActor
+    func setCoreVersion(_ version: EasyTierCoreVersion) async throws
 }
 
 class NetworkExtensionManager: NetworkExtensionManagerProtocol {
@@ -46,6 +49,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         case invalidResponse
         case clearFailed(String)
         case exportFailed(String)
+        case coreSwitchWhileActive
 
         var errorDescription: String? {
             switch self {
@@ -57,6 +61,8 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
                 return message
             case .exportFailed(let message):
                 return message
+            case .coreSwitchWhileActive:
+                return "disconnect before switching core version"
             }
         }
     }
@@ -69,6 +75,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
     @Published var connectedDate: Date?
     @Published var isLoading = true
     @Published var isAlwaysOnEnabled = false
+    @Published var coreVersion: EasyTierCoreVersion = EasyTierCoreVersion.current()
     
     init() {
         status = .invalid
@@ -133,12 +140,12 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         registerObserver()
     }
     
-    static func install() async throws -> NETunnelProviderManager {
-        Self.logger.info("install()")
+    static func install(for version: EasyTierCoreVersion = .current()) async throws -> NETunnelProviderManager {
+        Self.logger.info("install(\(version.rawValue))")
         let manager = NETunnelProviderManager()
-        manager.localizedDescription = "EasyTier"
+        manager.localizedDescription = version.localizedProfileDescription
         let tunnelProtocol = NETunnelProviderProtocol()
-        tunnelProtocol.providerBundleIdentifier = "\(APP_BUNDLE_ID).tunnel"
+        tunnelProtocol.providerBundleIdentifier = version.providerBundleIdentifier
         tunnelProtocol.serverAddress = "localhost"
         manager.protocolConfiguration = tunnelProtocol
         manager.isEnabled = true
@@ -155,14 +162,34 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         Self.logger.info("load()")
         do {
             let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-            let manager = managers.first
+            var keptManagers: [NETunnelProviderManager] = []
+            var seenBundleIDs: Set<String> = []
             for m in managers {
-                if m != manager {
+                if let bundleID = providerBundleIdentifier(of: m),
+                   EasyTierCoreVersion(providerBundleIdentifier: bundleID) != nil,
+                   !seenBundleIDs.contains(bundleID) {
+                    seenBundleIDs.insert(bundleID)
+                    keptManagers.append(m)
+                } else {
                     try? await m.removeFromPreferences()
-                    Self.logger.info("load() removed unnecessary profile")
+                    Self.logger.info("load() removed duplicate or unknown profile")
                 }
             }
-            setManager(manager: manager)
+
+            let defaults = UserDefaults(suiteName: APP_GROUP_ID)
+            let preferredVersion = EasyTierCoreVersion.current(defaults: defaults)
+            let resolved = resolveTunnelManager(from: keptManagers, preferredVersion: preferredVersion)
+            if let resolved,
+               let activeVersion = EasyTierCoreVersion(providerBundleIdentifier: providerBundleIdentifier(of: resolved)),
+               activeVersion != preferredVersion {
+                defaults?.set(activeVersion.rawValue, forKey: EasyTierCoreVersion.storageKey)
+                defaults?.synchronize()
+                coreVersion = activeVersion
+            } else {
+                coreVersion = preferredVersion
+            }
+
+            setManager(manager: resolved)
             isLoading = false
         } catch {
             Self.logger.error("load() failed: \(String(describing: error))")
@@ -248,7 +275,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
             return
         }
         if status == .invalid {
-            _ = try await NetworkExtensionManager.install()
+            _ = try await NetworkExtensionManager.install(for: coreVersion)
             try await load()
         }
         guard let manager else {
@@ -445,7 +472,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
     @MainActor
     func setAlwaysOnEnabled(_ enabled: Bool) async throws {
         if status == .invalid || manager == nil {
-            _ = try await NetworkExtensionManager.install()
+            _ = try await NetworkExtensionManager.install(for: coreVersion)
             try await load()
         }
         guard let manager else {
@@ -463,6 +490,27 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         try await manager.saveToPreferences()
         isAlwaysOnEnabled = enabled
     }
+
+    @MainActor
+    func setCoreVersion(_ version: EasyTierCoreVersion) async throws {
+        guard [.disconnected, .invalid].contains(status) else {
+            throw NEManagerError.coreSwitchWhileActive
+        }
+        let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+        for m in managers where providerBundleIdentifier(of: m) != version.providerBundleIdentifier {
+            if m.isOnDemandEnabled {
+                m.isOnDemandEnabled = false
+                m.onDemandRules = nil
+                try await m.saveToPreferences()
+            }
+        }
+        let defaults = UserDefaults(suiteName: APP_GROUP_ID)
+        defaults?.set(version.rawValue, forKey: EasyTierCoreVersion.storageKey)
+        defaults?.synchronize()
+        coreVersion = version
+        try await load()
+        syncWidgetState()
+    }
 }
 
 class MockNEManager: NetworkExtensionManagerProtocol {
@@ -470,6 +518,7 @@ class MockNEManager: NetworkExtensionManagerProtocol {
     @Published var connectedDate: Date? = nil
     @Published var isLoading: Bool = true
     @Published var isAlwaysOnEnabled: Bool = false
+    @Published var coreVersion: EasyTierCoreVersion = .stable
 
     // Simulate a successful load
     func load() async throws {
@@ -517,6 +566,11 @@ class MockNEManager: NetworkExtensionManagerProtocol {
     @MainActor
     func setAlwaysOnEnabled(_ enabled: Bool) async throws {
         isAlwaysOnEnabled = enabled
+    }
+
+    @MainActor
+    func setCoreVersion(_ version: EasyTierCoreVersion) async throws {
+        coreVersion = version
     }
     
     static var dummyRunningInfo: NetworkStatus {

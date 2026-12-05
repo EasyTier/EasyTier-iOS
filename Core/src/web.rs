@@ -2,9 +2,12 @@
 use crate::{
     instance::InstanceCoordinator, InstanceCallback, InstanceStatus, ManagedInstance, CONTEXT,
 };
+#[cfg(not(feature = "core-preview"))]
+use easytier::instance_manager::NetworkInstanceManager;
+#[cfg(feature = "core-preview")]
+use easytier::instance::factory::native_instance_manager;
 use easytier::{
     common::{config::TomlConfigLoader, MachineIdOptions},
-    instance_manager::NetworkInstanceManager,
     tunnel::TunnelScheme,
     web_client::{run_web_client, WebClient, WebClientHooks},
 };
@@ -50,8 +53,12 @@ impl ManagedWebClient {
         callback: InstanceCallback,
     ) -> Result<Self, String> {
         let url = normalize_config_server_endpoint(url)?;
+        #[cfg(not(feature = "core-preview"))]
+        let manager = NetworkInstanceManager::new();
+        #[cfg(feature = "core-preview")]
+        let manager = native_instance_manager();
         let coordinator = Arc::new(InstanceCoordinator::new(
-            Arc::new(NetworkInstanceManager::new()),
+            Arc::new(manager),
             callback,
         ));
         let client = CONTEXT

@@ -1,11 +1,10 @@
 use super::{InstanceCallback, InstanceStatus, TunnelOptions};
-use easytier::{
-    common::{
-        config::{ConfigLoader, TomlConfigLoader},
-        global_ctx::{EventBusSubscriber, GlobalCtxEvent},
-    },
-    instance_manager::NetworkInstanceManager,
-};
+#[cfg(not(feature = "core-preview"))]
+use easytier::instance_manager::NetworkInstanceManager;
+#[cfg(feature = "core-preview")]
+use easytier::instance::factory::NativeInstanceManager as NetworkInstanceManager;
+use easytier::common::config::{ConfigLoader, TomlConfigLoader};
+use easytier::common::global_ctx::{EventBusSubscriber, GlobalCtxEvent};
 use std::{
     ffi::CString,
     sync::{
@@ -152,11 +151,20 @@ impl InstanceCoordinator {
     // startup returns after insertion; Swift completes setup asynchronously.
     pub async fn start_local(&self, config: TomlConfigLoader) -> Result<(), String> {
         self.reserve(&config).await?;
+        #[cfg(not(feature = "core-preview"))]
         let id = self
             .manager
             .run_network_instance(
                 config,
                 false,
+                easytier::common::config::ConfigFileControl::STATIC_CONFIG,
+            )
+            .map_err(|error| error.to_string())?;
+        #[cfg(feature = "core-preview")]
+        let id = self
+            .manager
+            .run_network_instance(
+                config,
                 easytier::common::config::ConfigFileControl::STATIC_CONFIG,
             )
             .map_err(|error| error.to_string())?;
@@ -184,9 +192,20 @@ impl InstanceCoordinator {
         if state.stopping || state.error.is_some() {
             return Err("network instance is stopping".into());
         }
-        self.manager
-            .set_tun_fd(&active.id, fd)
-            .map_err(|e| e.to_string())
+        #[cfg(not(feature = "core-preview"))]
+        {
+            self.manager
+                .set_tun_fd(&active.id, fd)
+                .map_err(|e| e.to_string())
+        }
+        #[cfg(feature = "core-preview")]
+        {
+            let instance = self
+                .manager
+                .instance(active.id)
+                .ok_or("no running instance")?;
+            instance.attach_tun_fd(fd).map_err(|e| e.to_string())
+        }
     }
 
     fn emit(&self, event: &str, instance: &Instance) {
@@ -221,9 +240,20 @@ impl InstanceCoordinator {
         if state.stopping {
             // Upstream may insert after stop() drained this old manager.
             drop(state);
+            #[cfg(not(feature = "core-preview"))]
             self.manager
                 .delete_network_instance(vec![id])
                 .map_err(|e| e.to_string())?;
+            #[cfg(feature = "core-preview")]
+            {
+                let manager = self.manager.clone();
+                crate::block_on_core(async move {
+                    manager
+                        .delete_network_instances(vec![id])
+                        .await
+                        .map_err(|e| e.to_string())
+                })?;
+            }
             return Err("tunnel session is stopping".into());
         }
         let (reserved_id, generation) = state
@@ -249,9 +279,21 @@ impl InstanceCoordinator {
         }
         // An overwrite may supersede this reservation before insertion.
         // No replacement can be admitted until this lock is released.
+        drop(state);
+        #[cfg(not(feature = "core-preview"))]
         self.manager
             .delete_network_instance(vec![id])
             .map_err(|e| e.to_string())?;
+        #[cfg(feature = "core-preview")]
+        {
+            let manager = self.manager.clone();
+            crate::block_on_core(async move {
+                manager
+                    .delete_network_instances(vec![id])
+                    .await
+                    .map_err(|e| e.to_string())
+            })?;
+        }
         Err("network instance was superseded".into())
     }
 
@@ -402,20 +444,37 @@ impl InstanceCoordinator {
                     continue;
                 }
                 subscription = state.events.take().or_else(|| {
-                    self.manager
-                        .iter()
-                        .find(|v| *v.key() == instance.id)
-                        .and_then(|v| v.subscribe_event())
+                    #[cfg(not(feature = "core-preview"))]
+                    {
+                        self.manager
+                            .iter()
+                            .find(|v| *v.key() == instance.id)
+                            .and_then(|v| v.subscribe_event())
+                    }
+                    #[cfg(feature = "core-preview")]
+                    {
+                        self.manager
+                            .instance(instance.id)
+                            .and_then(|v| easytier::instance::factory::subscribe_native_instance_event(&v))
+                    }
                 });
                 subscribed_generation = instance.generation;
                 next_check = Instant::now();
             }
             if Instant::now() >= next_check {
+                #[cfg(not(feature = "core-preview"))]
                 let health = self
                     .manager
                     .iter()
                     .find(|v| *v.key() == instance.id)
                     .map(|v| (v.is_easytier_running(), v.get_latest_error_msg()));
+                #[cfg(feature = "core-preview")]
+                let health = self.manager.instance(instance.id).map(|v| {
+                    (
+                        v.state() != easytier_core::instance::CoreInstanceState::Stopped,
+                        v.latest_error(),
+                    )
+                });
                 match health {
                     None => {
                         self.removed(instance.generation);
@@ -435,7 +494,11 @@ impl InstanceCoordinator {
                     continue;
                 }
                 if matches!(instance.phase, InstancePhase::Initializing(_)) {
-                    if self.manager.get_instance_service(&instance.id).is_some() {
+                    #[cfg(not(feature = "core-preview"))]
+                    let is_ready = self.manager.get_instance_service(&instance.id).is_some();
+                    #[cfg(feature = "core-preview")]
+                    let is_ready = self.manager.instance(instance.id).is_some_and(|v| v.is_ready());
+                    if is_ready {
                         let metadata = {
                             let mut state = self.state.lock().unwrap();
                             if state.stopping || state.error.is_some() {
@@ -537,12 +600,15 @@ impl InstanceCoordinator {
                 return Err("another network instance start is awaiting its post-run hook".into());
             }
             if let Some(active) = &state.active {
+                #[cfg(not(feature = "core-preview"))]
+                let contains_active = self
+                    .manager
+                    .list_network_instance_ids()
+                    .contains(&active.id);
+                #[cfg(feature = "core-preview")]
+                let contains_active = self.manager.instance_ids().contains(&active.id);
                 if active.id != config.get_id()
-                    && (!active.phase.is_inserted()
-                        || self
-                            .manager
-                            .list_network_instance_ids()
-                            .contains(&active.id))
+                    && (!active.phase.is_inserted() || contains_active)
                 {
                     return Err("Apple client supports one network instance".into());
                 }
@@ -652,11 +718,14 @@ impl InstanceCoordinator {
             // This ID-only callback may belong to an older delete RPC. A
             // reservation has not reached post-run yet, so absence is expected.
             // Once insertion is confirmed, reconcile against the actual manager.
-            if !self
+            #[cfg(not(feature = "core-preview"))]
+            let contains_active = self
                 .manager
                 .list_network_instance_ids()
-                .contains(&active.id)
-            {
+                .contains(&active.id);
+            #[cfg(feature = "core-preview")]
+            let contains_active = self.manager.instance_ids().contains(&active.id);
+            if !contains_active {
                 self.removed(active.generation);
             }
         }

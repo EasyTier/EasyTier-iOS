@@ -32,6 +32,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
     @State private var settingsErrorMessage: TextItem?
     @State private var isExporting = false
     @State private var isAlwaysOnUpdating = false
+    @State private var isCoreVersionUpdating = false
     @State private var isProfileStorageUpdating = false
     @State private var pendingProfileStorageTransition: PendingProfileStorageTransition?
     @State private var profileMigrationConflict: ProfileStore.ProfileMigrationConflict?
@@ -101,6 +102,9 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                     if let sharedDefaults {
                         sharedDefaults.removePersistentDomain(forName: APP_GROUP_ID)
                         sharedDefaults.synchronize()
+                    }
+                    Task {
+                        try? await manager.setCoreVersion(.defaultVersion)
                     }
                 },
                 secondaryButton: .cancel(),
@@ -178,6 +182,12 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                     .onChange(of: manager.isAlwaysOnEnabled) { newValue in
                         updateAlwaysOn(newValue)
                     }
+                Picker("core_version", selection: coreVersionBinding) {
+                    ForEach(EasyTierCoreVersion.allCases) { version in
+                        Text(coreVersionLabel(for: version)).tag(version)
+                    }
+                }
+                .disabled(manager.isLoading || isCoreVersionUpdating || ![.disconnected, .invalid].contains(manager.status))
             }
 
             Section {
@@ -273,6 +283,9 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                 }
                 LabeledContent("version") {
                     Text(appVersion)
+                }
+                LabeledContent("core_version") {
+                    Text(manager.coreVersion.detailedVersion)
                 }
                 Link("about.homepage", destination: URL(string: "https://github.com/EasyTier/EasyTier-iOS")!)
                 Link("about.privacy_policy", destination: URL(string: "https://easytier.cn/guide/privacy.html")!)
@@ -562,6 +575,41 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
             }
             await MainActor.run {
                 isAlwaysOnUpdating = false
+            }
+        }
+    }
+
+    private var coreVersionBinding: Binding<EasyTierCoreVersion> {
+        Binding(
+            get: { manager.coreVersion },
+            set: { updateCoreVersion($0) }
+        )
+    }
+
+    private func coreVersionLabel(for version: EasyTierCoreVersion) -> String {
+        let suffix: String
+        switch version {
+        case .stable:
+            suffix = String(localized: "core_version_stable")
+        case .preview:
+            suffix = String(localized: "core_version_preview")
+        }
+        return "\(version.versionNumber) (\(suffix))"
+    }
+
+    private func updateCoreVersion(_ version: EasyTierCoreVersion) {
+        guard version != manager.coreVersion, !isCoreVersionUpdating else { return }
+        isCoreVersionUpdating = true
+        Task {
+            do {
+                try await manager.setCoreVersion(version)
+            } catch {
+                await MainActor.run {
+                    settingsErrorMessage = .init(String(localized: "core_version_switch_failed"))
+                }
+            }
+            await MainActor.run {
+                isCoreVersionUpdating = false
             }
         }
     }

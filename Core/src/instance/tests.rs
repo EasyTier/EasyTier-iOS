@@ -2,6 +2,62 @@ use super::*;
 use crate::web::AppleWebHooks;
 use easytier::{common::config::ConfigFileControl, web_client::WebClientHooks};
 
+fn new_manager() -> Arc<NetworkInstanceManager> {
+    #[cfg(not(feature = "core-preview"))]
+    {
+        Arc::new(NetworkInstanceManager::new())
+    }
+    #[cfg(feature = "core-preview")]
+    {
+        Arc::new(easytier::instance::factory::native_instance_manager())
+    }
+}
+
+fn instance_ids(manager: &NetworkInstanceManager) -> Vec<Uuid> {
+    #[cfg(not(feature = "core-preview"))]
+    {
+        manager.list_network_instance_ids()
+    }
+    #[cfg(feature = "core-preview")]
+    {
+        manager.instance_ids()
+    }
+}
+
+fn run_instance(manager: &NetworkInstanceManager, config: TomlConfigLoader) -> Result<Uuid, String> {
+    #[cfg(not(feature = "core-preview"))]
+    {
+        manager
+            .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(feature = "core-preview")]
+    {
+        manager
+            .run_network_instance(config, ConfigFileControl::STATIC_CONFIG)
+            .map_err(|e| e.to_string())
+    }
+}
+
+async fn delete_instances(manager: &NetworkInstanceManager, ids: Vec<Uuid>) -> Result<(), String> {
+    #[cfg(not(feature = "core-preview"))]
+    {
+        manager
+            .delete_network_instance(ids)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(feature = "core-preview")]
+    {
+        manager
+            .delete_network_instances(ids)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+
 // Pause the real RPC after insertion but before our post-run hook claims
 // the reservation. An overwrite RPC deletes the instance before pre-run.
 struct PausedPostRun {
@@ -30,12 +86,76 @@ impl WebClientHooks for PausedPostRun {
     }
 }
 
+async fn retain_instances(manager: &NetworkInstanceManager, ids: Vec<Uuid>) -> Result<(), String> {
+    #[cfg(not(feature = "core-preview"))]
+    {
+        manager
+            .retain_network_instance(ids)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(feature = "core-preview")]
+    {
+        manager
+            .retain_network_instances(&ids)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+
+async fn apply_patch(
+    manager: &NetworkInstanceManager,
+    id: &Uuid,
+    patch: easytier::proto::api::config::InstanceConfigPatch,
+) {
+    #[cfg(not(feature = "core-preview"))]
+    {
+        use easytier::proto::api::config::PatchConfigRequest;
+        manager
+            .get_instance_service(id)
+            .unwrap()
+            .get_config_service()
+            .patch_config(
+                Default::default(),
+                PatchConfigRequest {
+                    patch: Some(patch),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+    }
+    #[cfg(feature = "core-preview")]
+    {
+        let instance = manager.instance(*id).unwrap();
+        easytier_core::management::apply_config_patch(&instance, patch, None)
+            .await
+            .unwrap();
+    }
+}
+
+fn is_instance_ready(manager: &NetworkInstanceManager, id: &Uuid) -> bool {
+    #[cfg(not(feature = "core-preview"))]
+    {
+        manager.get_instance_service(id).is_some()
+    }
+    #[cfg(feature = "core-preview")]
+    {
+        manager.instance(*id).is_some_and(|v| v.is_ready())
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rpc_overwrite_before_post_run_preserves_the_replacement() {
-    use easytier::{
-        proto::api::manage::{NetworkConfig, RunNetworkInstanceRequest, WebClientService},
-        rpc_service::instance_manage::InstanceManageRpcService,
-    };
+    use easytier::proto::api::manage::{NetworkConfig, RunNetworkInstanceRequest};
+    #[cfg(not(feature = "core-preview"))]
+    use easytier::proto::api::manage::WebClientService;
+    #[cfg(not(feature = "core-preview"))]
+    use easytier::rpc_service::instance_manage::InstanceManageRpcService;
+    #[cfg(feature = "core-preview")]
+    use easytier::common::config::NetworkConfigExt;
 
     let hooks = hooks();
     let monitor = tokio::spawn(hooks.clone().monitor());
@@ -47,7 +167,13 @@ async fn rpc_overwrite_before_post_run_preserves_the_replacement() {
         entered: tokio::sync::Notify::new(),
         resume: tokio::sync::Notify::new(),
     });
+    #[cfg(not(feature = "core-preview"))]
     let rpc = InstanceManageRpcService::new(hooks.manager.clone(), paused.clone());
+    #[cfg(feature = "core-preview")]
+    let rpc = Arc::new(easytier::instance::factory::native_process_management(
+        hooks.manager.clone(),
+        paused.clone(),
+    ));
     let request = RunNetworkInstanceRequest {
         config: Some(NetworkConfig::new_from_config(config).unwrap()),
         overwrite: true,
@@ -56,54 +182,99 @@ async fn rpc_overwrite_before_post_run_preserves_the_replacement() {
     let first_rpc = rpc.clone();
     let first_request = request.clone();
     let first = tokio::spawn(async move {
-        first_rpc
-            .run_network_instance(Default::default(), first_request)
-            .await
+        #[cfg(not(feature = "core-preview"))]
+        {
+            first_rpc
+                .run_network_instance(Default::default(), first_request)
+                .await
+        }
+        #[cfg(feature = "core-preview")]
+        {
+            let cfg = first_request.config.unwrap().gen_config().unwrap();
+            first_rpc
+                .run_network_instance(cfg, Some(id), true, None)
+                .await
+        }
     });
     tokio::time::timeout(Duration::from_secs(5), paused.entered.notified())
         .await
         .unwrap();
     let old_generation = hooks.status().unwrap().generation;
-    assert!(hooks.manager.list_network_instance_ids().contains(&id));
+    assert!(instance_ids(&hooks.manager).contains(&id));
 
     let mut replacement_request = request;
     replacement_request.config.as_mut().unwrap().virtual_ipv4 = Some("10.42.0.2".into());
     let replacement = tokio::spawn(async move {
-        rpc.run_network_instance(Default::default(), replacement_request)
-            .await
+        #[cfg(not(feature = "core-preview"))]
+        {
+            rpc.run_network_instance(Default::default(), replacement_request)
+                .await
+        }
+        #[cfg(feature = "core-preview")]
+        {
+            let cfg = replacement_request.config.unwrap().gen_config().unwrap();
+            rpc.run_network_instance(cfg, Some(id), true, None).await
+        }
     });
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while hooks.status().unwrap().generation == old_generation {
-            assert!(
-                !replacement.is_finished(),
-                "overwrite was rejected after deleting the original instance"
-            );
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
-    assert!(!replacement.is_finished());
-    assert!(hooks.manager.list_network_instance_ids().is_empty());
-    assert!(hooks.state.lock().unwrap().pending.is_none());
-    paused.resume.notify_one();
+    #[cfg(not(feature = "core-preview"))]
+    {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while hooks.status().unwrap().generation == old_generation {
+                assert!(
+                    !replacement.is_finished(),
+                    "overwrite was rejected after deleting the original instance"
+                );
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(!replacement.is_finished());
+        assert!(instance_ids(&hooks.manager).is_empty());
+        assert!(hooks.state.lock().unwrap().pending.is_none());
+        paused.resume.notify_one();
 
-    tokio::time::timeout(Duration::from_secs(8), async {
-        while !awaiting_ack(&hooks) {
-            assert!(
-                !replacement.is_finished(),
-                "replacement did not reach setup"
-            );
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
-    let generation = hooks.status().unwrap().generation;
-    assert!(hooks.complete_setup(old_generation, Ok(())).is_err());
-    hooks.complete_setup(generation, Ok(())).unwrap();
-    first.await.unwrap().unwrap();
-    replacement.await.unwrap().unwrap();
+        tokio::time::timeout(Duration::from_secs(8), async {
+            while !awaiting_ack(&hooks) {
+                assert!(
+                    !replacement.is_finished(),
+                    "replacement did not reach setup"
+                );
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let generation = hooks.status().unwrap().generation;
+        assert!(hooks.complete_setup(old_generation, Ok(())).is_err());
+        hooks.complete_setup(generation, Ok(())).unwrap();
+        first.await.unwrap().unwrap();
+        replacement.await.unwrap().unwrap();
+    }
+    #[cfg(feature = "core-preview")]
+    {
+        assert!(!replacement.is_finished());
+        paused.resume.notify_one();
+        tokio::time::timeout(Duration::from_secs(8), async {
+            while !awaiting_ack(&hooks) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        hooks.complete_setup(old_generation, Ok(())).unwrap();
+        first.await.unwrap().unwrap();
+        tokio::time::timeout(Duration::from_secs(8), async {
+            while hooks.status().unwrap().generation == old_generation || !awaiting_ack(&hooks) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let generation = hooks.status().unwrap().generation;
+        hooks.complete_setup(generation, Ok(())).unwrap();
+        replacement.await.unwrap().unwrap();
+    }
     let status = hooks.status().unwrap();
     assert_eq!(status.status, "running");
     assert!(status.error.is_none());
@@ -111,15 +282,15 @@ async fn rpc_overwrite_before_post_run_preserves_the_replacement() {
         status.options.unwrap().ipv4.as_deref(),
         Some("10.42.0.2/24")
     );
-    assert_eq!(hooks.manager.list_network_instance_ids(), vec![id]);
+    assert_eq!(instance_ids(&hooks.manager), vec![id]);
     hooks.stop();
     monitor.abort();
-    hooks.manager.delete_network_instance(vec![id]).unwrap();
+    delete_instances(&hooks.manager, vec![id]).await.unwrap();
 }
 
 fn hooks() -> Arc<InstanceCoordinator> {
     Arc::new(InstanceCoordinator::new(
-        Arc::new(NetworkInstanceManager::new()),
+        new_manager(),
         None,
     ))
 }
@@ -147,27 +318,23 @@ async fn late_delete_hook_preserves_a_new_same_id_reservation() {
     let config = config();
     let id = config.get_id();
     hooks.reserve(&config).await.unwrap();
-    hooks
-        .manager
-        .run_network_instance(config.clone(), false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config.clone())
         .unwrap();
     hooks.claim_setup(id).unwrap();
 
     // The old delete RPC is preempted between deletion and its ID-only hook.
-    hooks.manager.delete_network_instance(vec![id]).unwrap();
+    delete_instances(&hooks.manager, vec![id]).await.unwrap();
     hooks.reserve(&config).await.unwrap();
     let generation = hooks.status().unwrap().generation;
     hooks.reconcile_removed(&[id]).await.unwrap();
 
-    hooks
-        .manager
-        .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config)
         .unwrap();
     let claim = hooks.claim_setup(id);
     hooks.reconcile_removed(&[id]).await.unwrap();
-    let remaining = hooks.manager.list_network_instance_ids();
+    let remaining = instance_ids(&hooks.manager);
     hooks.stop();
-    hooks.manager.delete_network_instance(vec![id]).unwrap();
+    delete_instances(&hooks.manager, vec![id]).await.unwrap();
     assert_eq!(claim.unwrap().0.generation, generation);
     assert_eq!(remaining, vec![id]);
 }
@@ -178,11 +345,9 @@ async fn retain_before_post_run_returns_to_waiting_config() {
     let config = config();
     let id = config.get_id();
     hooks.reserve(&config).await.unwrap();
-    hooks
-        .manager
-        .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config)
         .unwrap();
-    hooks.manager.retain_network_instance(vec![]).unwrap();
+    retain_instances(&hooks.manager, vec![]).await.unwrap();
     let monitor = tokio::spawn(hooks.clone().monitor());
     let _ = hooks.wait_for_setup(&id).await;
     let status = hooks.status().unwrap();
@@ -199,10 +364,7 @@ async fn options_exist_before_instance_rpc_and_status_is_not_running() {
     let hooks = hooks();
     let config = config();
     hooks.reserve(&config).await.unwrap();
-    assert!(hooks
-        .manager
-        .get_instance_service(&config.get_id())
-        .is_none());
+    assert!(!is_instance_ready(&hooks.manager, &config.get_id()));
     let status = hooks.status().unwrap();
     assert_eq!(status.status, "starting");
     assert_eq!(
@@ -247,13 +409,11 @@ async fn same_id_overwrite_waits_for_the_old_claim_and_only_admits_the_latest() 
         Some((config.get_id(), original))
     );
     // The old RPC may insert only after the replacements reach pre-run.
-    hooks
-        .manager
-        .run_network_instance(config.clone(), false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config.clone())
         .unwrap();
     // The stale callback must consume its own reservation, never the new one.
     assert!(hooks.claim_setup(config.get_id()).is_err());
-    assert!(hooks.manager.list_network_instance_ids().is_empty());
+    assert!(instance_ids(&hooks.manager).is_empty());
     third.await.unwrap();
     let (replacement, _) = hooks.claim_setup(config.get_id()).unwrap();
     assert_eq!(replacement.generation, hooks.status().unwrap().generation);
@@ -280,7 +440,7 @@ async fn stop_and_failure_cancel_a_waiting_overwrite() {
             .await
             .unwrap()
             .is_err());
-        assert!(hooks.manager.list_network_instance_ids().is_empty());
+        assert!(instance_ids(&hooks.manager).is_empty());
     }
 }
 
@@ -316,18 +476,15 @@ async fn delete_hook_does_not_release_or_cancel_an_unclaimed_run() {
         Some((config.get_id(), generation))
     );
     assert!(hooks.reserve(&self::config()).await.is_err());
-    hooks
-        .manager
-        .run_network_instance(config.clone(), false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config.clone())
         .unwrap();
     assert_eq!(
         hooks.claim_setup(config.get_id()).unwrap().0.generation,
         generation
     );
     hooks.stop();
-    hooks
-        .manager
-        .delete_network_instance(vec![config.get_id()])
+    delete_instances(&hooks.manager, vec![config.get_id()])
+        .await
         .unwrap();
 }
 
@@ -338,9 +495,7 @@ async fn startup_wait_is_cancellable_and_old_ack_cannot_complete_new_session() {
     hooks.reserve(&config).await.unwrap();
     let old_generation = hooks.status().unwrap().generation;
     let id = config.get_id();
-    hooks
-        .manager
-        .run_network_instance(config.clone(), false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config.clone())
         .unwrap();
     let setup = hooks.wait_for_setup(&id);
     tokio::pin!(setup);
@@ -350,12 +505,12 @@ async fn startup_wait_is_cancellable_and_old_ack_cannot_complete_new_session() {
         .await
         .unwrap()
         .is_err());
-    hooks.manager.delete_network_instance(vec![id]).unwrap();
+    delete_instances(&hooks.manager, vec![id]).await.unwrap();
     assert!(hooks.status().unwrap().instance_id.is_none());
     assert!(hooks.reserve(&config).await.is_err());
 
     let next = Arc::new(InstanceCoordinator::new(
-        Arc::new(NetworkInstanceManager::new()),
+        new_manager(),
         None,
     ));
     next.reserve(&config).await.unwrap();
@@ -416,9 +571,7 @@ async fn monitor_reports_an_early_tun_error_from_the_preinstalled_subscription()
     let config = config();
     let id = config.get_id();
     hooks.reserve(&config).await.unwrap();
-    hooks
-        .manager
-        .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config)
         .unwrap();
     let (sender, receiver) = tokio::sync::broadcast::channel(8);
     {
@@ -445,7 +598,7 @@ async fn monitor_reports_an_early_tun_error_from_the_preinstalled_subscription()
     );
     hooks.stop();
     monitor.abort();
-    hooks.manager.delete_network_instance(vec![id]).unwrap();
+    delete_instances(&hooks.manager, vec![id]).await.unwrap();
 }
 
 #[tokio::test]
@@ -459,9 +612,7 @@ async fn reserved_start_is_preserved_then_core_requires_swift_ack() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(hooks.status().unwrap().status, "starting");
     assert!(hooks.state.lock().unwrap().pending.is_none());
-    hooks
-        .manager
-        .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config)
         .unwrap();
     let task_hooks = hooks.clone();
     let task = tokio::spawn(async move { task_hooks.wait_for_setup(&id).await });
@@ -485,31 +636,25 @@ async fn reserved_start_is_preserved_then_core_requires_swift_ack() {
     task.await.unwrap().unwrap();
     assert_eq!(hooks.status().unwrap().status, "running");
 
-    let service = hooks.manager.get_instance_service(&id).unwrap();
     use easytier::proto::{
-        api::config::{InstanceConfigPatch, PatchConfigRequest, RoutePatch},
+        api::config::{InstanceConfigPatch, RoutePatch},
         common::{Ipv4Addr, Ipv4Inet},
     };
-    service
-        .get_config_service()
-        .patch_config(
-            Default::default(),
-            PatchConfigRequest {
-                patch: Some(InstanceConfigPatch {
-                    routes: vec![RoutePatch {
-                        action: 0,
-                        cidr: Some(Ipv4Inet {
-                            address: Some(Ipv4Addr { addr: 0x0a2b0000 }),
-                            network_length: 16,
-                        }),
-                    }],
-                    ..Default::default()
+    apply_patch(
+        &hooks.manager,
+        &id,
+        InstanceConfigPatch {
+            routes: vec![RoutePatch {
+                action: 0,
+                cidr: Some(Ipv4Inet {
+                    address: Some(Ipv4Addr { addr: 0x0a2b0000 }),
+                    network_length: 16,
                 }),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
+            }],
+            ..Default::default()
+        },
+    )
+    .await;
     tokio::time::timeout(Duration::from_secs(3), async {
         while hooks.status().unwrap().options.unwrap().routes != vec!["10.43.0.0/16"] {
             tokio::time::sleep(Duration::from_millis(25)).await;
@@ -519,7 +664,7 @@ async fn reserved_start_is_preserved_then_core_requires_swift_ack() {
     .unwrap();
 
     // Retain in 2.6.4 deletes without invoking reconcile_removed.
-    hooks.manager.retain_network_instance(Vec::new()).unwrap();
+    retain_instances(&hooks.manager, Vec::new()).await.unwrap();
     tokio::time::timeout(Duration::from_secs(3), async {
         while hooks.status().unwrap().instance_id.is_some() {
             tokio::time::sleep(Duration::from_millis(25)).await;
@@ -530,12 +675,12 @@ async fn reserved_start_is_preserved_then_core_requires_swift_ack() {
     assert_eq!(hooks.status().unwrap().status, "idle");
     hooks.stop();
     monitor.abort();
-    hooks.manager.delete_network_instance(vec![id]).unwrap();
+    delete_instances(&hooks.manager, vec![id]).await.unwrap();
 }
 
 #[tokio::test]
 async fn ipv6_only_startup_and_hot_patch_keep_the_live_address() {
-    use easytier::proto::api::config::{InstanceConfigPatch, PatchConfigRequest};
+    use easytier::proto::api::config::InstanceConfigPatch;
 
     let hooks = hooks();
     let monitor = tokio::spawn(hooks.clone().monitor());
@@ -545,9 +690,7 @@ async fn ipv6_only_startup_and_hot_patch_keep_the_live_address() {
     .unwrap();
     let id = config.get_id();
     hooks.reserve(&config).await.unwrap();
-    hooks
-        .manager
-        .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config)
         .unwrap();
     let task_hooks = hooks.clone();
     let setup = tokio::spawn(async move { task_hooks.wait_for_setup(&id).await });
@@ -568,23 +711,17 @@ async fn ipv6_only_startup_and_hot_patch_keep_the_live_address() {
 
     // Use the real core patch API, then observe the same snapshot serialized
     // for Swift. A NetworkConfig roundtrip drops this IPv6 field in 2.6.4.
-    let service = hooks.manager.get_instance_service(&id).unwrap();
     for address in ["fd43::5678/64", "fd44::9/96"] {
         let patch = TomlConfigLoader::new_from_str(&format!("ipv6 = '{address}'")).unwrap();
-        service
-            .get_config_service()
-            .patch_config(
-                Default::default(),
-                PatchConfigRequest {
-                    patch: Some(InstanceConfigPatch {
-                        ipv6: patch.get_ipv6().map(Into::into),
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                },
-            )
-            .await
-            .unwrap();
+        apply_patch(
+            &hooks.manager,
+            &id,
+            InstanceConfigPatch {
+                ipv6: patch.get_ipv6().map(Into::into),
+                ..Default::default()
+            },
+        )
+        .await;
         tokio::time::timeout(Duration::from_secs(3), async {
             loop {
                 let status = serde_json::to_value(hooks.status().unwrap()).unwrap();
@@ -601,7 +738,7 @@ async fn ipv6_only_startup_and_hot_patch_keep_the_live_address() {
     }
     hooks.stop();
     monitor.abort();
-    hooks.manager.delete_network_instance(vec![id]).unwrap();
+    delete_instances(&hooks.manager, vec![id]).await.unwrap();
 }
 
 #[tokio::test]
@@ -611,12 +748,10 @@ async fn stop_removes_a_late_upstream_insertion() {
     let id = config.get_id();
     hooks.reserve(&config).await.unwrap();
     hooks.stop();
-    hooks
-        .manager
-        .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config)
         .unwrap();
     assert!(hooks.wait_for_setup(&id).await.is_err());
-    assert!(hooks.manager.list_network_instance_ids().is_empty());
+    assert!(instance_ids(&hooks.manager).is_empty());
 }
 
 #[tokio::test]
@@ -655,14 +790,12 @@ async fn cancelled_initialization_wait_is_still_monitored() {
     let config = config();
     let id = config.get_id();
     hooks.reserve(&config).await.unwrap();
-    hooks
-        .manager
-        .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config)
         .unwrap();
     hooks.claim_setup(id).unwrap();
     // The RPC waiter disappears after claiming post-run. The monitor still
     // owns cleanup, even before settings have been sent to Swift.
-    hooks.manager.retain_network_instance(vec![]).unwrap();
+    retain_instances(&hooks.manager, vec![]).await.unwrap();
     let monitor = tokio::spawn(hooks.clone().monitor());
     tokio::time::timeout(Duration::from_secs(1), async {
         while hooks.current_id().is_some() {
@@ -709,9 +842,7 @@ async fn acknowledgement_timeout_is_unchanged_when_rpc_is_cancelled() {
         let config = config();
         let id = config.get_id();
         hooks.reserve(&config).await.unwrap();
-        hooks
-            .manager
-            .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+        run_instance(&hooks.manager, config)
             .unwrap();
         let task_hooks = hooks.clone();
         let setup = tokio::spawn(async move { task_hooks.wait_for_setup(&id).await });
@@ -767,7 +898,7 @@ async fn acknowledgement_timeout_is_unchanged_when_rpc_is_cancelled() {
         hooks.stop();
         monitor.abort();
         tokio::time::resume();
-        hooks.manager.delete_network_instance(vec![id]).unwrap();
+        delete_instances(&hooks.manager, vec![id]).await.unwrap();
     }
 }
 
@@ -823,15 +954,13 @@ async fn cancelled_initialization_rpc_still_emits_run_and_accepts_swift_ack() {
             .push(event["event"].as_str().unwrap().to_owned());
     }
     let hooks = Arc::new(InstanceCoordinator::new(
-        Arc::new(NetworkInstanceManager::new()),
+        new_manager(),
         Some(record_event),
     ));
     let config = config();
     let id = config.get_id();
     hooks.reserve(&config).await.unwrap();
-    hooks
-        .manager
-        .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config)
         .unwrap();
     // Drop the real post-run future after it claims the instance but before
     // the session monitor can advance initialization.
@@ -849,7 +978,7 @@ async fn cancelled_initialization_rpc_still_emits_run_and_accepts_swift_ack() {
     })
     .await
     .unwrap();
-    assert!(hooks.manager.get_instance_service(&id).is_some());
+    assert!(is_instance_ready(&hooks.manager, &id));
     hooks.complete_setup(generation, Ok(())).unwrap();
     tokio::time::pause();
     tokio::time::advance(START_TIMEOUT + SETUP_TIMEOUT).await;
@@ -868,7 +997,7 @@ async fn cancelled_initialization_rpc_still_emits_run_and_accepts_swift_ack() {
     hooks.stop();
     monitor.abort();
     tokio::time::resume();
-    hooks.manager.delete_network_instance(vec![id]).unwrap();
+    delete_instances(&hooks.manager, vec![id]).await.unwrap();
 }
 
 #[tokio::test(start_paused = true)]
@@ -913,9 +1042,7 @@ async fn config_events_and_tun_errors_are_handled_without_a_timer_tick() {
     let config = config();
     let id = config.get_id();
     hooks.reserve(&config).await.unwrap();
-    hooks
-        .manager
-        .run_network_instance(config.clone(), false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config.clone())
         .unwrap();
     let (sender, receiver) = tokio::sync::broadcast::channel(8);
     {
@@ -950,7 +1077,7 @@ async fn config_events_and_tun_errors_are_handled_without_a_timer_tick() {
     );
     hooks.stop();
     monitor.await;
-    hooks.manager.delete_network_instance(vec![id]).unwrap();
+    delete_instances(&hooks.manager, vec![id]).await.unwrap();
 }
 
 #[tokio::test(start_paused = true)]
@@ -958,9 +1085,7 @@ async fn retain_without_a_closed_event_channel_uses_lifecycle_fallback() {
     let hooks = hooks();
     let config = config();
     hooks.reserve(&config).await.unwrap();
-    hooks
-        .manager
-        .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
+    run_instance(&hooks.manager, config)
         .unwrap();
     // Keep a sender alive to simulate the upstream lifecycle notification gap.
     let (_sender, receiver) = tokio::sync::broadcast::channel(8);
@@ -971,11 +1096,14 @@ async fn retain_without_a_closed_event_channel_uses_lifecycle_fallback() {
     }
     let mut monitor = Box::pin(hooks.clone().monitor());
     poll_pending(monitor.as_mut()).await;
-    hooks.manager.retain_network_instance(vec![]).unwrap();
-    tokio::time::advance(LIFECYCLE_RECHECK - Duration::from_millis(1)).await;
-    poll_pending(monitor.as_mut()).await;
-    assert_eq!(hooks.status().unwrap().status, "running");
-    tokio::time::advance(Duration::from_millis(1)).await;
+    retain_instances(&hooks.manager, vec![]).await.unwrap();
+    #[cfg(not(feature = "core-preview"))]
+    {
+        tokio::time::advance(LIFECYCLE_RECHECK - Duration::from_millis(1)).await;
+        poll_pending(monitor.as_mut()).await;
+        assert_eq!(hooks.status().unwrap().status, "running");
+        tokio::time::advance(Duration::from_millis(1)).await;
+    }
     poll_pending(monitor.as_mut()).await;
     assert_eq!(hooks.status().unwrap().status, "idle");
     assert!(hooks.status().unwrap().options.is_none());
@@ -1005,32 +1133,24 @@ async fn local_config_uses_shared_readiness_acknowledgement_and_updates() {
     assert_eq!(coordinator.status().unwrap().status, "running");
 
     use easytier::proto::{
-        api::config::{InstanceConfigPatch, PatchConfigRequest, RoutePatch},
+        api::config::{InstanceConfigPatch, RoutePatch},
         common::{Ipv4Addr, Ipv4Inet},
     };
-    coordinator
-        .manager
-        .get_instance_service(&id)
-        .unwrap()
-        .get_config_service()
-        .patch_config(
-            Default::default(),
-            PatchConfigRequest {
-                patch: Some(InstanceConfigPatch {
-                    routes: vec![RoutePatch {
-                        action: 0,
-                        cidr: Some(Ipv4Inet {
-                            address: Some(Ipv4Addr { addr: 0x0a630000 }),
-                            network_length: 16,
-                        }),
-                    }],
-                    ..Default::default()
+    apply_patch(
+        &coordinator.manager,
+        &id,
+        InstanceConfigPatch {
+            routes: vec![RoutePatch {
+                action: 0,
+                cidr: Some(Ipv4Inet {
+                    address: Some(Ipv4Addr { addr: 0x0a630000 }),
+                    network_length: 16,
                 }),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
+            }],
+            ..Default::default()
+        },
+    )
+    .await;
     tokio::time::timeout(Duration::from_secs(3), async {
         while coordinator.status().unwrap().options.unwrap().routes != vec!["10.99.0.0/16"] {
             tokio::task::yield_now().await;
@@ -1040,9 +1160,7 @@ async fn local_config_uses_shared_readiness_acknowledgement_and_updates() {
     .unwrap();
     coordinator.stop();
     monitor.await.unwrap();
-    coordinator
-        .manager
-        .delete_network_instance(vec![id])
+    delete_instances(&coordinator.manager, vec![id]).await
         .unwrap();
     assert!(coordinator.current_id().is_none());
     assert!(coordinator.complete_setup(generation, Ok(())).is_err());

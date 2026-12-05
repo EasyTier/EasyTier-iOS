@@ -47,7 +47,7 @@ extension EasyTierControlWidget {
 
         func currentValue() async throws -> Bool {
             let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-            guard let manager = managers.first else {
+            guard let manager = resolveTunnelManager(from: managers) else {
                 return false
             }
             return [.connecting, .connected, .reasserting].contains(manager.connection.status)
@@ -63,7 +63,7 @@ struct ToggleVPNIntent: SetValueIntent {
 
     func perform() async throws -> some IntentResult {
         let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-        guard let manager = managers.first else {
+        guard let manager = resolveTunnelManager(from: managers) else {
             throw TunnelManagerError.unavailable
         }
 

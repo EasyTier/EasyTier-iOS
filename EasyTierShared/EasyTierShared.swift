@@ -19,6 +19,66 @@ public enum EasyTierConnectionMode: String, Codable, CaseIterable {
     case web
 }
 
+public enum EasyTierCoreVersion: String, Codable, CaseIterable, Identifiable, Sendable {
+    case stable = "stable"
+    case preview = "preview"
+
+    public var id: String { rawValue }
+    public static let defaultVersion: EasyTierCoreVersion = .stable
+    public static let storageKey: String = "coreVersion"
+
+    public var versionNumber: String {
+        switch self {
+        case .stable: return EasyTierGeneratedCoreVersions.stable
+        case .preview: return EasyTierGeneratedCoreVersions.preview
+        }
+    }
+
+    public var commitID: String? {
+        switch self {
+        case .stable: return EasyTierGeneratedCoreVersions.stableCommit
+        case .preview: return EasyTierGeneratedCoreVersions.previewCommit
+        }
+    }
+
+    public var detailedVersion: String {
+        guard let commitID, !commitID.isEmpty else {
+            return versionNumber
+        }
+        return "\(versionNumber) (\(commitID))"
+    }
+
+    public var providerBundleIdentifier: String {
+        switch self {
+        case .stable: return "\(APP_BUNDLE_ID).tunnel"
+        case .preview: return "\(APP_BUNDLE_ID).tunnel.preview"
+        }
+    }
+
+    public var localizedProfileDescription: String {
+        switch self {
+        case .stable: return "EasyTier"
+        case .preview: return "EasyTier Preview"
+        }
+    }
+
+    public init?(providerBundleIdentifier: String?) {
+        guard let providerBundleIdentifier else { return nil }
+        guard let match = Self.allCases.first(where: { $0.providerBundleIdentifier == providerBundleIdentifier }) else {
+            return nil
+        }
+        self = match
+    }
+
+    public static func current(defaults: UserDefaults? = UserDefaults(suiteName: APP_GROUP_ID)) -> EasyTierCoreVersion {
+        guard let raw = defaults?.string(forKey: storageKey),
+              let version = EasyTierCoreVersion(rawValue: raw) else {
+            return defaultVersion
+        }
+        return version
+    }
+}
+
 public struct WebManagementOptions: Codable, Equatable {
     public var server: String
     public var machineID: String
@@ -263,6 +323,27 @@ public enum TunnelManagerError: LocalizedError {
         case .unavailable:
             return "EasyTier VPN configuration is unavailable."
         }
+    }
+}
+
+public func providerBundleIdentifier(of manager: NETunnelProviderManager) -> String? {
+    (manager.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier
+}
+
+public func resolveTunnelManager(
+    from managers: [NETunnelProviderManager],
+    preferredVersion: EasyTierCoreVersion? = nil
+) -> NETunnelProviderManager? {
+    let activeStatuses: Set<NEVPNStatus> = [.connecting, .connected, .reasserting, .disconnecting]
+    if let active = managers.first(where: {
+        EasyTierCoreVersion(providerBundleIdentifier: providerBundleIdentifier(of: $0)) != nil
+            && activeStatuses.contains($0.connection.status)
+    }) {
+        return active
+    }
+    let target = preferredVersion ?? EasyTierCoreVersion.current()
+    return managers.first {
+        providerBundleIdentifier(of: $0) == target.providerBundleIdentifier
     }
 }
 

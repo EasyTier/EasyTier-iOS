@@ -5,7 +5,7 @@ import Foundation
 
 import EasyTierShared
 
-let loggerSubsystem = "\(APP_BUNDLE_ID).tunnel"
+let loggerSubsystem = Bundle.main.bundleIdentifier ?? "\(APP_BUNDLE_ID).tunnel"
 let debounceInterval = 0.5
 let logger = Logger(subsystem: loggerSubsystem, category: "swift")
 
@@ -93,7 +93,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         defer { Self.currentLock.unlock() }
         if Self.currentProvider === self { Self.currentProvider = nil }
     }
-    private let settingsQueue = DispatchQueue(label: "\(APP_BUNDLE_ID).tunnel.settings")
+    private let settingsQueue = DispatchQueue(label: "\(loggerSubsystem).settings")
     private var tunnelGeneration: UInt64 = 0
     private var activeTunnelGeneration: UInt64?
     private var settingsApplyGeneration: UInt64?
