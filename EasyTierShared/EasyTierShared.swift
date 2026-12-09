@@ -51,7 +51,7 @@ public enum EasyTierCoreVersion: String, Codable, CaseIterable, Identifiable, Se
     public var providerBundleIdentifier: String {
         switch self {
         case .stable: return "\(APP_BUNDLE_ID).tunnel"
-        case .preview: return "\(APP_BUNDLE_ID).tunnel.preview"
+        case .preview: return "\(APP_BUNDLE_ID).tunnel-preview"
         }
     }
 

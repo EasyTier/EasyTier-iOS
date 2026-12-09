@@ -575,9 +575,9 @@ private enum ProfileSelectionTests {
         precondition(EasyTierCoreVersion.stable.detailedVersion == "2.6.4 (8428a89d)")
         precondition(EasyTierCoreVersion.preview.detailedVersion == "2.7.1 (0d9c52b1)")
         precondition(EasyTierCoreVersion.stable.providerBundleIdentifier == "cn.easytier.tunnel")
-        precondition(EasyTierCoreVersion.preview.providerBundleIdentifier == "cn.easytier.tunnel.preview")
+        precondition(EasyTierCoreVersion.preview.providerBundleIdentifier == "cn.easytier.tunnel-preview")
         precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.tunnel") == .stable)
-        precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.tunnel.preview") == .preview)
+        precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.tunnel-preview") == .preview)
         precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.unknown") == nil)
         precondition(EasyTierCoreVersion(providerBundleIdentifier: nil) == nil)
 
