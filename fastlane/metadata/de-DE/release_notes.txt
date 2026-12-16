@@ -1,5 +1,3 @@
-- Dual-Core-Versionen eingeführt: freie Wahl zwischen 2.7.1 Vorabversion und 2.6.4 stabiler Version
-- Konfigurationsfunktionen auf Basis des 2.7.1-Formats aktualisiert
-- Abhängigkeitsbibliotheken für höhere Sicherheit ersetzt
-- Mehrere Fehler behoben
+- Unterstützung für Traditionelles Chinesisch, Japanisch, Koreanisch, Französisch, Deutsch, Spanisch und Russisch hinzugefügt
+- Mehrere Probleme behoben, die zu Abstürzen führen konnten
 - UI-Details optimiert
