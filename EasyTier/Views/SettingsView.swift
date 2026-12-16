@@ -1,10 +1,15 @@
 import SwiftUI
 import NetworkExtension
 import EasyTierShared
+#if os(iOS)
+import UIKit
+#endif
 
 let sharedDefaults = UserDefaults(suiteName: APP_GROUP_ID)
 
 struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
+    @Environment(\.openURL) private var openURL
+    @Environment(\.locale) private var locale
     @ObservedObject var manager: Manager
     @ObservedObject var selectedSession: SelectedProfileSession
     @AppStorage("logLevel") var logLevel: LogLevel = .info
@@ -285,6 +290,23 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
             .tint(.red)
 #endif
 
+            Section {
+                LabeledContent("current_language") {
+                    Text(currentLanguageDisplayName)
+                }
+                Button("change_language") {
+                    openLanguageSettings()
+                }
+#if os(macOS)
+                .buttonStyle(.borderless)
+                .tint(.accentColor)
+#endif
+            } header: {
+                Text("language")
+            } footer: {
+                Text("language_help")
+            }
+
             Section("about.title") {
                 LabeledContent("app") {
                     Text("EasyTier")
@@ -408,6 +430,25 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
             }
         }
         .navigationTitle("about.license")
+    }
+
+    private var currentLanguageDisplayName: String {
+        let identifier = Bundle.main.preferredLocalizations.first ?? locale.identifier
+        let displayName = Locale(identifier: identifier).localizedString(forIdentifier: identifier) ?? identifier
+        guard let first = displayName.first else { return displayName }
+        return first.uppercased() + displayName.dropFirst()
+    }
+
+    private func openLanguageSettings() {
+#if os(iOS)
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            openURL(url)
+        }
+#elseif os(macOS)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension") {
+            openURL(url)
+        }
+#endif
     }
 
     private func exportOSLog() {
