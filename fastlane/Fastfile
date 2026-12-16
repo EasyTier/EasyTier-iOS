@@ -14,9 +14,11 @@ def api_key_path_for(options)
 end
 
 def release_ios_build(options)
+  lane_context.delete(SharedValues::PKG_OUTPUT_PATH)
   build_app(
     project: "EasyTier.xcodeproj",
     scheme: "EasyTier",
+    sdk: "iphoneos",
     destination: "generic/platform=iOS",
     export_method: "app-store",
     output_directory: "./build/ios",
@@ -31,9 +33,11 @@ def release_ios_build(options)
 end
 
 def release_macos_build(options)
+  lane_context.delete(SharedValues::IPA_OUTPUT_PATH)
   build_mac_app(
     project: "EasyTier.xcodeproj",
     scheme: "EasyTier",
+    sdk: "macosx",
     destination: "generic/platform=macOS",
     export_method: "app-store",
     output_directory: "./build/macos",
