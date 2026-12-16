@@ -15,6 +15,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
     @State private var isPerformingAction = false
     @State private var errorMessage: String?
     @State private var status: NetworkStatus?
+    @State private var statusUpdatedAt: Date?
     @State private var webStatus: TunnelInstanceStatus?
     @State private var statusRequest: UInt64 = 0
     @AppStorage("connectionMode", store: UserDefaults(suiteName: APP_GROUP_ID))
@@ -161,11 +162,13 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
                 HStack(spacing: 24) {
                     TrafficItem(
                         trafficType: .Rx,
-                        value: status?.sum(of: \.rxBytes)
+                        value: status?.sum(of: \.rxBytes),
+                        sampleDate: statusUpdatedAt
                     )
                     TrafficItem(
                         trafficType: .Tx,
-                        value: status?.sum(of: \.txBytes)
+                        value: status?.sum(of: \.txBytes),
+                        sampleDate: statusUpdatedAt
                     )
                 }
 
@@ -323,6 +326,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
         let connectionStatus = manager.status
         guard isConnected else {
             status = nil
+            statusUpdatedAt = nil
             webStatus = nil
             return
         }
@@ -333,7 +337,10 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
                     guard statusRequest == request, connectionMode == mode,
                           manager.status == connectionStatus, isConnected else { return }
                     webStatus = info
-                    if info?.status != .running { status = nil }
+                    if info?.status != .running {
+                        status = nil
+                        statusUpdatedAt = nil
+                    }
                 }
             }
         } else {
@@ -344,6 +351,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
                 guard statusRequest == request, connectionMode == mode,
                       manager.status == connectionStatus, isConnected else { return }
                 status = info
+                statusUpdatedAt = Date()
             }
         }
     }

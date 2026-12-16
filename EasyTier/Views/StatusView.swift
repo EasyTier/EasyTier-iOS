@@ -15,6 +15,7 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
     @State var timer = Timer.publish(every: 1.0, on: .main, in: .common)
     @State var timerSubscription: Cancellable?
     @State var status: NetworkStatus?
+    @State var statusUpdatedAt: Date?
     
     @State var selectedInfoKind: InfoKind = .peerInfo
     @State var selectedPeerRoute: SelectedPeerRoute?
@@ -211,10 +212,12 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
                 TrafficItem(
                     trafficType: .Rx,
                     value: (status?.sum(of: \.rxBytes)),
+                    sampleDate: statusUpdatedAt
                 )
                 TrafficItem(
                     trafficType: .Tx,
                     value: (status?.sum(of: \.txBytes)),
+                    sampleDate: statusUpdatedAt
                 )
             }
 
@@ -269,6 +272,7 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
     func refreshStatus() {
         manager.fetchRunningInfo { info in
             status = info
+            statusUpdatedAt = Date()
         }
     }
 
@@ -509,6 +513,7 @@ struct SelectedPeerRoute: Identifiable {
 struct TrafficItem: View {
     let trafficType: TrafficType
     let value: Int?
+    var sampleDate: Date? = nil
     
     @State var diff: Double?
     @State var lastTime: Date?
@@ -518,11 +523,15 @@ struct TrafficItem: View {
         case Tx
         case Rx
     }
+
+    private var sanitizedSpeed: Double {
+        guard let diff, diff.isFinite, diff > 0 else { return 0 }
+        return diff
+    }
     
     var unifiedValue: Double {
-        guard let diff else { return Double.nan }
-        let v = Double(diff)
-        return switch abs(v) {
+        let v = sanitizedSpeed
+        return switch v {
         case ..<1024:
             v
         case ..<1048576:
@@ -536,7 +545,7 @@ struct TrafficItem: View {
         }
     }
     var unit: String {
-        switch abs(diff ?? 0) {
+        switch sanitizedSpeed {
         case ..<1024:
             "B/s"
         case ..<1048576:
@@ -573,36 +582,49 @@ struct TrafficItem: View {
                 .font(.subheadline)
             }
             HStack(alignment: .firstTextBaseline) {
-                Text(String(format: "%4.f", unifiedValue))
+                Text(String(format: "%.0f", unifiedValue))
                     .font(.title3)
                     .fontWeight(.medium)
+                    .monospacedDigit()
                 Text(unit)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: value) { newValue in
-            guard let newValue else { return }
-            guard let lastTime else {
-                lastTime = Date()
-                return
-            }
-            guard let prev = previousValue else {
-                self.lastTime = Date()
-                self.previousValue = newValue
-                return
-            }
-            let currentTime = Date()
-            let interval = currentTime.timeIntervalSince(lastTime)
-            self.lastTime = currentTime
-            guard interval > 0 else {
-                self.previousValue = newValue
-                return
-            }
-            diff = max(Double(newValue - prev) / interval, 0)
-            self.previousValue = newValue
+        .onAppear {
+            recordSample(value, at: sampleDate ?? Date())
         }
+        .onChange(of: sampleDate) { newDate in
+            recordSample(value, at: newDate ?? Date())
+        }
+        .onChange(of: value) { newValue in
+            if newValue == nil || sampleDate == nil {
+                recordSample(newValue, at: Date())
+            }
+        }
+    }
+
+    private func recordSample(_ newValue: Int?, at currentTime: Date) {
+        guard let newValue else {
+            diff = nil
+            lastTime = nil
+            previousValue = nil
+            return
+        }
+        guard let lastTime, let prev = previousValue else {
+            self.lastTime = currentTime
+            self.previousValue = newValue
+            self.diff = 0
+            return
+        }
+        let interval = currentTime.timeIntervalSince(lastTime)
+        guard interval > 0 else { return }
+        let delta = max(newValue - prev, 0)
+        let rate = Double(delta) / interval
+        self.diff = rate.isFinite ? rate : 0
+        self.lastTime = currentTime
+        self.previousValue = newValue
     }
 }
 
