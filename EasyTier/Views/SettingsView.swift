@@ -62,6 +62,10 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
         var overwriteDestinations: Set<URL>
     }
 
+    private var isTunnelInactive: Bool {
+        [.disconnected, .invalid].contains(manager.status)
+    }
+
     var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? String(localized: "not_available")
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? String(localized: "not_available")
@@ -200,7 +204,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                         Text(coreVersionLabel(for: version)).tag(version)
                     }
                 }
-                .disabled(manager.isLoading || isCoreVersionUpdating || ![.disconnected, .invalid].contains(manager.status))
+                .disabled(manager.isLoading || isCoreVersionUpdating || !isTunnelInactive)
             }
 
             Section {
@@ -209,7 +213,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                         Text(level.rawValue.uppercased()).tag(level)
                     }
                 }
-                .disabled(manager.status != .disconnected)
+                .disabled(!isTunnelInactive)
                 LabeledContent("log_max_size") {
                     HStack {
                         TextField(
@@ -225,7 +229,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                         Text(verbatim: "MB")
                     }
                 }
-                .disabled(manager.status != .disconnected)
+                .disabled(!isTunnelInactive)
                 .onChange(of: logMaxSizeMB) { newValue in
                     if newValue < 0 {
                         logMaxSizeMB = 0
@@ -260,7 +264,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                 .buttonStyle(.borderless)
                 .tint(.accentColor)
 #endif
-                .disabled(isExporting || manager.status == .disconnected)
+                .disabled(isExporting || isTunnelInactive)
             } header: {
                 Text("logging")
             } footer: {
@@ -279,12 +283,12 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
             } footer: {
                 Text("advanced_help")
             }
-            .disabled(manager.status != .disconnected)
+            .disabled(!isTunnelInactive)
             
             Button("reset_to_default", role: .destructive) {
                 showResetAlert = true
             }
-            .disabled(![.disconnected, .invalid].contains(manager.status))
+            .disabled(!isTunnelInactive)
 #if os(macOS)
             .buttonStyle(.borderless)
             .tint(.red)
