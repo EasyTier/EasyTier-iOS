@@ -1,0 +1,1 @@
+A native iOS and macOS client for EasyTier VPN, providing a user-friendly interface to connect to EasyTier networks on your devices, with support for Network Extension for system-level VPN integration.

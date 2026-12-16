@@ -1,0 +1,1 @@
+EasyTier VPN のネイティブ iOS / macOS クライアントです。使いやすいインターフェースでデバイスを EasyTier ネットワークに接続でき、Network Extension によるシステムレベルの VPN 統合に対応しています。

@@ -1,0 +1,5 @@
+- Introducing dual version core, user can choose between 2.7.1 pre-release version and 2.6.4 stable version
+- Updated configuration capabilities, built based on 2.7.1 configuration
+- Replace dependent libraries to enhance security
+- Fixed several issues
+- Optimize UI details

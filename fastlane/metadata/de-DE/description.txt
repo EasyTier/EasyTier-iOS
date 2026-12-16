@@ -1,0 +1,1 @@
+Ein nativer iOS- und macOS-Client für EasyTier VPN mit benutzerfreundlicher Oberfläche zum Verbinden Ihrer Geräte mit EasyTier-Netzwerken – inklusive Network-Extension-Unterstützung für systemweite VPN-Integration.

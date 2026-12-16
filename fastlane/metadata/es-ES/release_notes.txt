@@ -1,0 +1,5 @@
+- Núcleo de doble versión: elige entre la versión preliminar 2.7.1 y la versión estable 2.6.4
+- Capacidades de configuración actualizadas según el formato 2.7.1
+- Bibliotecas dependientes reemplazadas para mejorar la seguridad
+- Varios errores corregidos
+- Detalles de la interfaz optimizados

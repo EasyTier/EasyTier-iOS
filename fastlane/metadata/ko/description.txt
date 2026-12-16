@@ -1,0 +1,1 @@
+EasyTier VPN용 네이티브 iOS 및 macOS 클라이언트입니다. 직관적인 인터페이스로 기기를 EasyTier 네트워크에 연결할 수 있으며, Network Extension을 통해 시스템 수준의 VPN 통합을 지원합니다.

@@ -1,0 +1,5 @@
+- Noyau double version : choisissez entre la préversion 2.7.1 et la version stable 2.6.4
+- Options de configuration mises à jour selon le format 2.7.1
+- Remplacement de bibliothèques tierces pour renforcer la sécurité
+- Correction de plusieurs problèmes
+- Optimisation des détails de l'interface

@@ -3,3 +3,12 @@ build.log
 compile_commands.json
 
 CLAUDE.md
+build/
+
+# Fastlane sensitive & generated files
+fastlane/metadata/review_information/
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/test_output
+fastlane/*.p8
+fastlane/api_key.json

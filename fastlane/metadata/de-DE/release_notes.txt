@@ -1,0 +1,5 @@
+- Dual-Core-Versionen eingeführt: freie Wahl zwischen 2.7.1 Vorabversion und 2.6.4 stabiler Version
+- Konfigurationsfunktionen auf Basis des 2.7.1-Formats aktualisiert
+- Abhängigkeitsbibliotheken für höhere Sicherheit ersetzt
+- Mehrere Fehler behoben
+- UI-Details optimiert

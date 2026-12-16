@@ -1,0 +1,89 @@
+# This file contains the fastlane.tools configuration
+# You can find the documentation at https://docs.fastlane.tools
+
+default_platform(:ios)
+
+def api_key_path_for(options)
+  return options[:api_key_path] if options[:api_key_path] && !options[:api_key_path].empty?
+
+  env_path = ENV["APP_STORE_CONNECT_API_KEY_PATH"]
+  return env_path if env_path && !env_path.empty?
+
+  default_path = File.expand_path("~/.appstoreconnect/api_key.json")
+  File.exist?(default_path) ? default_path : nil
+end
+
+def release_ios_build(options)
+  build_app(
+    project: "EasyTier.xcodeproj",
+    scheme: "EasyTier",
+    destination: "generic/platform=iOS",
+    export_method: "app-store",
+    output_directory: "./build/ios",
+    xcargs: "-allowProvisioningUpdates"
+  )
+  upload_to_app_store({
+    platform: "ios",
+    api_key_path: api_key_path_for(options),
+    skip_screenshots: options.fetch(:skip_screenshots, true),
+    force: options.fetch(:force, false)
+  }.compact)
+end
+
+def release_macos_build(options)
+  build_mac_app(
+    project: "EasyTier.xcodeproj",
+    scheme: "EasyTier",
+    destination: "generic/platform=macOS",
+    export_method: "app-store",
+    output_directory: "./build/macos",
+    xcargs: "-allowProvisioningUpdates"
+  )
+  upload_to_app_store({
+    platform: "osx",
+    pkg: lane_context[SharedValues::PKG_OUTPUT_PATH],
+    api_key_path: api_key_path_for(options),
+    skip_screenshots: options.fetch(:skip_screenshots, true),
+    force: options.fetch(:force, false)
+  }.compact)
+end
+
+desc "Sync App Store metadata for both iOS and macOS"
+lane :sync_metadata do |options|
+  key_path = api_key_path_for(options)
+  skip_screenshots = options.fetch(:skip_screenshots, true)
+  force = options.fetch(:force, false)
+
+  %w[ios osx].each do |target_platform|
+    deliver({
+      platform: target_platform,
+      api_key_path: key_path,
+      skip_binary_upload: true,
+      skip_screenshots: skip_screenshots,
+      force: force
+    }.compact)
+  end
+end
+
+desc "Build and upload both iOS and macOS releases to App Store Connect"
+lane :release_all do |options|
+  increment_build_number(xcodeproj: "EasyTier.xcodeproj") unless options[:skip_bump]
+  release_ios_build(options)
+  release_macos_build(options)
+end
+
+platform :ios do
+  desc "Push a new iOS release build to the App Store"
+  lane :release do |options|
+    increment_build_number(xcodeproj: "EasyTier.xcodeproj") unless options[:skip_bump]
+    release_ios_build(options)
+  end
+end
+
+platform :mac do
+  desc "Push a new macOS release build to the App Store"
+  lane :release do |options|
+    increment_build_number(xcodeproj: "EasyTier.xcodeproj") unless options[:skip_bump]
+    release_macos_build(options)
+  end
+end
