@@ -133,12 +133,12 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
     }
 
     private var statusPanel: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Image(nsImage: NSApplication.shared.applicationIconImage)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 44, height: 44)
+                    .frame(width: 40, height: 40)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(networkName)
@@ -169,7 +169,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
                     )
                 }
 
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     compactStat(
                         title: String(localized: "virtual_ipv4"),
                         value: virtualIPv4,
@@ -183,12 +183,12 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
                 }
             }
         }
-        .padding(16)
+        .padding(14)
     }
 
     private var actionPanel: some View {
         HStack(spacing: 8) {
-            Button {
+            Button(role: isConnected ? .destructive : nil) {
                 toggleConnection()
             } label: {
                 Label(
@@ -197,8 +197,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
                 )
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(isConnected ? .red : .accentColor)
+            .buttonStyle(MenuBarActionButtonStyle(variant: .prominent(isConnected ? .red : .accentColor)))
             .disabled(manager.isLoading || isPending || !canConnect)
 
             Button {
@@ -206,7 +205,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
             } label: {
                 Image(systemName: "macwindow")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(MenuBarActionButtonStyle(variant: .secondary, width: 32))
             .help(String(localized: "menubar.open"))
             .keyboardShortcut("o")
 
@@ -215,15 +214,16 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
             } label: {
                 Image(systemName: "power")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(MenuBarActionButtonStyle(variant: .secondary, width: 32))
             .help(String(localized: "menubar.quit"))
             .keyboardShortcut("q")
         }
-        .padding(12)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     private func compactStat(title: String, value: String, systemImage: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
             Label(title, systemImage: systemImage)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -233,7 +233,8 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
                 .textSelection(.enabled)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 
@@ -242,7 +243,8 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
             .font(.caption)
             .foregroundStyle(.red)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
     }
 
     private func toggleConnection() {
@@ -350,6 +352,69 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
         while !Task.isCancelled {
             refreshStatus()
             try? await Task.sleep(for: .seconds(1))
+        }
+    }
+}
+
+private struct MenuBarActionButtonStyle: ButtonStyle {
+    enum Variant {
+        case prominent(Color)
+        case secondary
+    }
+
+    let variant: Variant
+    var width: CGFloat? = nil
+
+    func makeBody(configuration: Configuration) -> some View {
+        BodyView(configuration: configuration, variant: variant, width: width)
+    }
+
+    private struct BodyView: View {
+        let configuration: Configuration
+        let variant: Variant
+        let width: CGFloat?
+
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var isHovering = false
+
+        private var isProminent: Bool {
+            if case .prominent = variant { return true }
+            return false
+        }
+
+        private var foregroundColor: Color {
+            isProminent ? .white : .primary
+        }
+
+        private var backgroundFill: Color {
+            switch variant {
+            case .prominent(let color):
+                return color.opacity(configuration.isPressed ? 0.78 : (isHovering ? 0.9 : 1.0))
+            case .secondary:
+                return Color.primary.opacity(configuration.isPressed ? 0.22 : (isHovering ? 0.16 : 0.10))
+            }
+        }
+
+        private var borderColor: Color {
+            isProminent ? Color.white.opacity(0.14) : Color.primary.opacity(0.08)
+        }
+
+        var body: some View {
+            configuration.label
+                .font(isProminent ? .subheadline.weight(.medium) : .subheadline)
+                .foregroundStyle(foregroundColor)
+                .padding(.horizontal, width == nil ? 10 : 0)
+                .frame(width: width, height: 26)
+                .background(backgroundFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(borderColor, lineWidth: 0.5)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .opacity(isEnabled ? 1.0 : 0.45)
+                .onHover { isHovering = $0 }
+                .animation(.easeOut(duration: 0.12), value: isHovering)
+                .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
         }
     }
 }
