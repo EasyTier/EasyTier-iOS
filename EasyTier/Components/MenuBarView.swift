@@ -265,9 +265,53 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
     }
 
     private func openMainWindow() {
-        NSApplication.shared.setActivationPolicy(.regular)
+        let app = NSApplication.shared
+        if app.activationPolicy() != .regular {
+            app.setActivationPolicy(.regular)
+        }
         openWindow(id: "main")
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        Self.activateApp(app)
+
+        Task { @MainActor in
+            await Task.yield()
+            for attempt in 0..<5 {
+                if attempt > 0 {
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                Self.activateApp(app)
+                if let window = Self.findMainWindow(in: app) {
+                    if window.isMiniaturized {
+                        window.deminiaturize(nil)
+                    }
+                    window.orderFrontRegardless()
+                    window.makeKeyAndOrderFront(nil)
+                    if app.isActive && window.isKeyWindow {
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private static func activateApp(_ app: NSApplication) {
+        if #available(macOS 14.0, *) {
+            app.activate()
+        } else {
+            app.activate(ignoringOtherApps: true)
+        }
+        NSRunningApplication.current.activate(options: .activateAllWindows)
+    }
+
+    @MainActor
+    private static func findMainWindow(in app: NSApplication) -> NSWindow? {
+        let candidates = app.windows.filter { window in
+            if let identifier = window.identifier?.rawValue {
+                return identifier == "main" || identifier.hasPrefix("main-")
+            }
+            return window.canBecomeMain && !(window is NSPanel)
+        }
+        return candidates.first { $0.isVisible || $0.isMiniaturized } ?? candidates.first
     }
 
     private func refreshStatus() {
