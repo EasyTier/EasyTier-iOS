@@ -404,7 +404,7 @@ struct RemotePeerRowView: View {
         let latencies = pair.peer?.conns.compactMap {
             $0.stats?.latencyUs
         }
-        guard let latencies else { return nil }
+        guard let latencies, !latencies.isEmpty else { return nil }
         return Double(latencies.reduce(0, +)) / Double(latencies.count)
     }
 
@@ -412,7 +412,7 @@ struct RemotePeerRowView: View {
         let lossRates = pair.peer?.conns.compactMap {
             $0.lossRate
         }
-        guard let lossRates else { return nil }
+        guard let lossRates, !lossRates.isEmpty else { return nil }
         return lossRates.reduce(0, +) / Double(lossRates.count)
     }
     
@@ -588,16 +588,20 @@ struct TrafficItem: View {
                 lastTime = Date()
                 return
             }
-            guard let previousValue else {
+            guard let prev = previousValue else {
                 self.lastTime = Date()
-                previousValue = newValue
+                self.previousValue = newValue
                 return
             }
             let currentTime = Date()
             let interval = currentTime.timeIntervalSince(lastTime)
             self.lastTime = currentTime
-            diff = max(Double(newValue - previousValue) / interval, 0)
-            $previousValue.wrappedValue = newValue
+            guard interval > 0 else {
+                self.previousValue = newValue
+                return
+            }
+            diff = max(Double(newValue - prev) / interval, 0)
+            self.previousValue = newValue
         }
     }
 }

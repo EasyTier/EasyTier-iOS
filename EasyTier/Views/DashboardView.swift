@@ -9,6 +9,7 @@ import EasyTierShared
 import UIKit
 #else
 import AppKit
+import SystemConfiguration
 #endif
 
 private let dashboardLogger = Logger(subsystem: APP_BUNDLE_ID, category: "main.dashboard")
@@ -165,7 +166,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
 #if os(iOS)
         UIDevice.current.name
 #else
-        Host.current().localizedName ?? "Mac"
+        (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
 #endif
     }
 

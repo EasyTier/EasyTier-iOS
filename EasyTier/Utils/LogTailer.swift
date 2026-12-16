@@ -23,6 +23,7 @@ class LogTailer: ObservableObject {
     
     /// Starts watching a specific file in an App Group
     func startWatching(appGroupID: String, filename: String, fromStart: Bool) {
+        stop()
         guard let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) else {
             self.errorMessage = .init("Invalid App Group ID.")
             return
@@ -172,6 +173,7 @@ class LogTailer: ObservableObject {
         try handle.close()
     }
     
+    @MainActor
     deinit {
         source?.cancel()
         source = nil

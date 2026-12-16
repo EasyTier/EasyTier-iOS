@@ -74,7 +74,8 @@ struct ListEditor<Element, RowContent>: View where Element: Identifiable, RowCon
         }
 #else
         if !items.isEmpty {
-            List($items, editActions: [.all]) { $item in
+            List($items, editActions: deleteItemsAction == nil ? [.all] : [.move]) { $item in
+                let itemID = item.id
                 rowContent($item)
                     .frame(minHeight: 26)
                     .contextMenu {
@@ -86,7 +87,7 @@ struct ListEditor<Element, RowContent>: View where Element: Identifiable, RowCon
                             }
                         }
                         Button(role: .destructive) {
-                            if let index = items.firstIndex(where: { $item.wrappedValue.id == $0.id }) {
+                            if let index = items.firstIndex(where: { itemID == $0.id }) {
                                 deleteItem(at: .init(integer: index))
                             }
                         } label: {

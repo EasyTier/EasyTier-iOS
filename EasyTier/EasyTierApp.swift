@@ -11,7 +11,12 @@ private final class EasyTierAppDelegate: NSObject, NSApplicationDelegate {
     private var terminationTask: Task<Void, Never>?
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        sender.setActivationPolicy(.accessory)
+        DispatchQueue.main.async {
+            let hasVisibleNormalWindow = sender.windows.contains { $0.isVisible && $0.level == .normal }
+            if !hasVisibleNormalWindow {
+                sender.setActivationPolicy(.accessory)
+            }
+        }
         return false
     }
 

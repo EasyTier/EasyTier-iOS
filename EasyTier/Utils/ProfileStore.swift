@@ -280,16 +280,14 @@ final class ProfileConflictMetadataObserver: NSObject {
         self.onPotentialConflict = onPotentialConflict
     }
 
+    @MainActor
     deinit {
         stop()
     }
 
     func start() {
         let fileName = fileURL.lastPathComponent
-        query.searchScopes = [
-            NSMetadataQueryUbiquitousDocumentsScope,
-            fileURL.deletingLastPathComponent().path
-        ]
+        query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
         query.predicate = NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, fileName)
 
         let center = NotificationCenter.default
@@ -297,18 +295,22 @@ final class ProfileConflictMetadataObserver: NSObject {
             center.addObserver(
                 forName: .NSMetadataQueryDidFinishGathering,
                 object: query,
-                queue: nil
+                queue: .main
             ) { [weak self] _ in
-                self?.handleQueryChanged()
+                MainActor.assumeIsolated {
+                    self?.handleQueryChanged()
+                }
             }
         )
         observers.append(
             center.addObserver(
                 forName: .NSMetadataQueryDidUpdate,
                 object: query,
-                queue: nil
+                queue: .main
             ) { [weak self] _ in
-                self?.handleQueryChanged()
+                MainActor.assumeIsolated {
+                    self?.handleQueryChanged()
+                }
             }
         )
 
@@ -403,6 +405,7 @@ final class ProfileSession: ObservableObject, Equatable {
     }
 
     private func registerConflictObserver() {
+        guard ProfileStore.shouldUseICloud() else { return }
         let observer = ProfileConflictMetadataObserver(fileURL: fileURL) { [weak self] in
             Task { @MainActor in
                 self?.notifyConflictIfNeeded()
@@ -583,7 +586,7 @@ enum ProfileStore {
         return sanitized.isEmpty ? fallback : sanitized
     }
 
-    private static func shouldUseICloud() -> Bool {
+    fileprivate static func shouldUseICloud() -> Bool {
         return UserDefaults.standard.bool(forKey: "profilesUseICloud")
     }
 

@@ -303,8 +303,32 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         // Immediately sync widget state after initiating disconnection
         syncWidgetState()
 
-        while [.connecting, .connected, .reasserting, .disconnecting].contains(connection.status) {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while [.connecting, .connected, .reasserting, .disconnecting].contains(connection.status),
+              ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    nonisolated private static func sendProviderMessageRaw(
+        _ session: NETunnelProviderSession,
+        message: Data,
+        responseHandler: @escaping @Sendable (Data?) -> Void
+    ) throws {
+        try session.sendProviderMessage(message) { data in
+            responseHandler(data)
+        }
+    }
+
+    private func sendProviderMessage(
+        _ session: NETunnelProviderSession,
+        message: Data,
+        responseHandler: @escaping (Data?) -> Void
+    ) throws {
+        try Self.sendProviderMessageRaw(session, message: message) { data in
+            Task { @MainActor in
+                responseHandler(data)
+            }
         }
     }
     
@@ -321,7 +345,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
               session.status != .invalid else { return }
         do {
             let message = ProviderCommand.runningInfo.rawValue.data(using: .utf8) ?? Data()
-            try session.sendProviderMessage(message) { data in
+            try sendProviderMessage(session, message: message) { data in
                 guard let data else { return }
                 Self.logger.debug("fetchRunningInfo() received data: \(String(data: data, encoding: .utf8) ?? data.description)")
                 let info: NetworkStatus
@@ -331,9 +355,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
                     Self.logger.error("fetchRunningInfo() json deserialize failed: \(String(describing: error), privacy: .public)")
                     return
                 }
-                DispatchQueue.main.async {
-                    callback(info)
-                }
+                callback(info)
             }
         } catch {
             Self.logger.error("fetchRunningInfo() failed: \(String(describing: error))")
@@ -352,7 +374,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         }
         do {
             let message = ProviderCommand.lastNetworkSettings.rawValue.data(using: .utf8) ?? Data()
-            try session.sendProviderMessage(message) { data in
+            try sendProviderMessage(session, message: message) { data in
                 guard let data else {
                     callback(nil)
                     return
@@ -380,7 +402,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         }
         do {
             let message = ProviderCommand.webManagementStatus.rawValue.data(using: .utf8) ?? Data()
-            try session.sendProviderMessage(message) { data in
+            try sendProviderMessage(session, message: message) { data in
                 guard let data else {
                     callback(nil)
                     return
@@ -409,7 +431,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         }
         return try await withCheckedThrowingContinuation { continuation in
             do {
-                try session.sendProviderMessage(message) { data in
+                try sendProviderMessage(session, message: message) { data in
                     guard let data else {
                         continuation.resume(throwing: NEManagerError.invalidResponse)
                         return
@@ -442,7 +464,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         }
         return try await withCheckedThrowingContinuation { continuation in
             do {
-                try session.sendProviderMessage(message) { data in
+                try sendProviderMessage(session, message: message) { data in
                     guard let data else {
                         continuation.resume(throwing: NEManagerError.invalidResponse)
                         return
