@@ -574,11 +574,17 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
                             isLocalPending = false
                         }
                     } label: {
-                        Label(
-                            isConnected ? "vpn_disconnect" : "vpn_connect",
-                            systemImage: isConnected ? "cable.connector.slash" : "cable.connector"
-                        )
-                        .adaptiveToolbarLabelStyle(padding: 10)
+                        if isPending {
+                            ProgressView()
+                                .controlSize(.small)
+                                .padding(.horizontal, 6)
+                        } else {
+                            Label(
+                                isConnected ? "vpn_disconnect" : "vpn_connect",
+                                systemImage: isConnected ? "cable.connector.slash" : "cable.connector"
+                            )
+                            .adaptiveToolbarLabelStyle(padding: 10)
+                        }
                     }
                     .disabled(
                         (connectionMode == .local && (!hasSelectedProfile || currentProfile.isCredentialIncomplete) && !isConnected)

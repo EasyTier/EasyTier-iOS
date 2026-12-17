@@ -441,15 +441,137 @@ private func configureManagerForConnection(_ manager: NETunnelProviderManager, l
     }
 }
 
+private let sharedNELogger = Logger(subsystem: APP_BUNDLE_ID, category: "ne.prefs")
+
+private final class OneShotGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fired = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !fired else { return false }
+        fired = true
+        return true
+    }
+}
+
+/// 一次性 continuation 封装，确保最多 resume 一次并忽略后续重复回调。
+/// 用于防护系统框架（例如 iOS 27.2.1 下的 NEVPNManager.saveToPreferencesWithCompletionHandler:）
+/// 重复触发 completion block 导致 Swift 自动桥接 continuation 二次 resume 崩溃。
+public final class OneShotContinuationBox<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private let operation: String
+    private var continuation: CheckedContinuation<T, any Error>?
+
+    public init(_ continuation: CheckedContinuation<T, any Error>, operation: String) {
+        self.continuation = continuation
+        self.operation = operation
+    }
+
+    @discardableResult
+    public func resume(returning value: sending T) -> Bool {
+        lock.lock()
+        guard let continuation else {
+            lock.unlock()
+            sharedNELogger.warning("Ignored duplicate completion for \(self.operation, privacy: .public)")
+            return false
+        }
+        self.continuation = nil
+        lock.unlock()
+        continuation.resume(returning: value)
+        return true
+    }
+
+    @discardableResult
+    public func resume(throwing error: any Error) -> Bool {
+        lock.lock()
+        guard let continuation else {
+            lock.unlock()
+            sharedNELogger.warning("Ignored duplicate error completion for \(self.operation, privacy: .public)")
+            return false
+        }
+        self.continuation = nil
+        lock.unlock()
+        continuation.resume(throwing: error)
+        return true
+    }
+}
+
+public func withOneShotCheckedThrowingContinuation<T>(
+    operation: String,
+    _ body: (OneShotContinuationBox<T>) -> Void
+) async throws -> T {
+    try await withCheckedThrowingContinuation { continuation in
+        let box = OneShotContinuationBox(continuation, operation: operation)
+        body(box)
+    }
+}
+
+public extension NEVPNManager {
+    /// 安全保存 VPN 偏好配置，防止底层重复触发 completionHandler 导致崩溃。
+    func saveToPreferencesSafely() async throws {
+        let _: Void = try await withOneShotCheckedThrowingContinuation(operation: "NEVPNManager.saveToPreferences") { box in
+            self.saveToPreferences { error in
+                if let error {
+                    box.resume(throwing: error)
+                } else {
+                    box.resume(returning: ())
+                }
+            }
+        }
+    }
+
+    /// 安全删除 VPN 偏好配置，防止底层重复触发 completionHandler 导致崩溃。
+    func removeFromPreferencesSafely() async throws {
+        let _: Void = try await withOneShotCheckedThrowingContinuation(operation: "NEVPNManager.removeFromPreferences") { box in
+            self.removeFromPreferences { error in
+                if let error {
+                    box.resume(throwing: error)
+                } else {
+                    box.resume(returning: ())
+                }
+            }
+        }
+    }
+}
+
+private struct UncheckedSendableValue<Value>: @unchecked Sendable {
+    let value: Value
+}
+
+public extension NETunnelProviderManager {
+    /// 安全加载全部隧道配置，防止底层重复触发 completionHandler 导致崩溃。
+    static func loadAllFromPreferencesSafely() async throws -> [NETunnelProviderManager] {
+        let boxed: UncheckedSendableValue<[NETunnelProviderManager]> = try await withOneShotCheckedThrowingContinuation(
+            operation: "NETunnelProviderManager.loadAllFromPreferences"
+        ) { box in
+            self.loadAllFromPreferences { managers, error in
+                if let error {
+                    box.resume(throwing: error)
+                } else {
+                    box.resume(returning: UncheckedSendableValue(value: managers ?? []))
+                }
+            }
+        }
+        return boxed.value
+    }
+}
+
 public func connectWithManager(_ manager: NETunnelProviderManager, logger: Logger? = nil) async throws {
     configureManagerForConnection(manager, logger: logger)
-    try await manager.saveToPreferences()
+    try await manager.saveToPreferencesSafely()
     try manager.connection.startVPNTunnel()
 }
 
 public func connectWithManager(_ manager: NETunnelProviderManager, logger: Logger? = nil, completionHandler: (@Sendable ((any Error)?) -> Void)? = nil) {
     configureManagerForConnection(manager, logger: logger)
+    let gate = OneShotGate()
     manager.saveToPreferences() { error in
+        guard gate.claim() else {
+            sharedNELogger.warning("Ignored duplicate completion for connectWithManager.saveToPreferences")
+            return
+        }
         if let error {
             completionHandler?(error)
             return

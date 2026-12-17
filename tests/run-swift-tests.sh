@@ -31,3 +31,9 @@ xcrun swiftc -swift-version 5 -parse-as-library \
   EasyTier/Utils/TextItem.swift tests/ConfigModelTests.swift \
   -o "$test_dir/config-model-tests"
 "$test_dir/config-model-tests"
+xcrun swiftc -swift-version 5 -parse-as-library \
+  -I "$test_dir" -L "$test_dir" -lEasyTierShared -Xlinker -rpath -Xlinker "$test_dir" \
+  -module-cache-path "$test_dir/cache" \
+  tests/OneShotContinuationTests.swift \
+  -o "$test_dir/one-shot-tests"
+"$test_dir/one-shot-tests"
