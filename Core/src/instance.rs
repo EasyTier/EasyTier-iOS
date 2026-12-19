@@ -1,7 +1,4 @@
 use super::{InstanceCallback, InstanceStatus, TunnelOptions};
-#[cfg(not(feature = "core-preview"))]
-use easytier::instance_manager::NetworkInstanceManager;
-#[cfg(feature = "core-preview")]
 use easytier::instance::factory::NativeInstanceManager as NetworkInstanceManager;
 use easytier::common::config::{ConfigLoader, TomlConfigLoader};
 use easytier::common::global_ctx::{EventBusSubscriber, GlobalCtxEvent};
@@ -21,7 +18,7 @@ use uuid::Uuid;
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 const SETUP_TIMEOUT: Duration = Duration::from_secs(20);
-// Upstream 2.6.4 has no API-ready notification or reliable retain/exit hook.
+// Fallback polling covers readiness and lifecycle gaps in the core event stream.
 const INITIALIZATION_RECHECK: Duration = Duration::from_millis(250);
 const LIFECYCLE_RECHECK: Duration = Duration::from_secs(5);
 
@@ -164,30 +161,19 @@ fn collect_magic_dns_domains(
     flags: &easytier::common::config::Flags,
 ) -> Vec<String> {
     let mut domains = Vec::new();
-    #[cfg(feature = "core-preview")]
-    {
-        let dns = config.get_dns();
-        if let Some(domain) = dns.as_ref().and_then(|d| d.domain.as_deref()) {
-            push_normalized_dns_domain(&mut domains, domain);
-        } else {
-            #[allow(deprecated)]
-            push_normalized_dns_domain(&mut domains, &flags.tld_dns_zone);
-        }
-        if domains.is_empty() {
-            domains.push("et.net".to_string());
-        }
-        if let Some(zones) = dns.and_then(|d| d.zone) {
-            for zone in zones.items {
-                push_normalized_dns_domain(&mut domains, &zone.origin);
-            }
-        }
-    }
-    #[cfg(not(feature = "core-preview"))]
-    {
-        let _ = config;
+    let dns = config.get_dns();
+    if let Some(domain) = dns.as_ref().and_then(|d| d.domain.as_deref()) {
+        push_normalized_dns_domain(&mut domains, domain);
+    } else {
+        #[allow(deprecated)]
         push_normalized_dns_domain(&mut domains, &flags.tld_dns_zone);
-        if domains.is_empty() {
-            domains.push("et.net".to_string());
+    }
+    if domains.is_empty() {
+        domains.push("et.net".to_string());
+    }
+    if let Some(zones) = dns.and_then(|d| d.zone) {
+        for zone in zones.items {
+            push_normalized_dns_domain(&mut domains, &zone.origin);
         }
     }
     domains
@@ -234,16 +220,6 @@ impl InstanceCoordinator {
     // startup returns after insertion; Swift completes setup asynchronously.
     pub async fn start_local(&self, config: TomlConfigLoader) -> Result<(), String> {
         self.reserve(&config).await?;
-        #[cfg(not(feature = "core-preview"))]
-        let id = self
-            .manager
-            .run_network_instance(
-                config,
-                false,
-                easytier::common::config::ConfigFileControl::STATIC_CONFIG,
-            )
-            .map_err(|error| error.to_string())?;
-        #[cfg(feature = "core-preview")]
         let id = self
             .manager
             .run_network_instance(
@@ -275,20 +251,11 @@ impl InstanceCoordinator {
         if state.stopping || state.error.is_some() {
             return Err("network instance is stopping".into());
         }
-        #[cfg(not(feature = "core-preview"))]
-        {
-            self.manager
-                .set_tun_fd(&active.id, fd)
-                .map_err(|e| e.to_string())
-        }
-        #[cfg(feature = "core-preview")]
-        {
-            let instance = self
-                .manager
-                .instance(active.id)
-                .ok_or("no running instance")?;
-            instance.attach_tun_fd(fd).map_err(|e| e.to_string())
-        }
+        let instance = self
+            .manager
+            .instance(active.id)
+            .ok_or("no running instance")?;
+        instance.attach_tun_fd(fd).map_err(|e| e.to_string())
     }
 
     fn emit(&self, event: &str, instance: &Instance) {
@@ -323,20 +290,13 @@ impl InstanceCoordinator {
         if state.stopping {
             // Upstream may insert after stop() drained this old manager.
             drop(state);
-            #[cfg(not(feature = "core-preview"))]
-            self.manager
-                .delete_network_instance(vec![id])
-                .map_err(|e| e.to_string())?;
-            #[cfg(feature = "core-preview")]
-            {
-                let manager = self.manager.clone();
-                crate::block_on_core(async move {
-                    manager
-                        .delete_network_instances(vec![id])
-                        .await
-                        .map_err(|e| e.to_string())
-                })?;
-            }
+            let manager = self.manager.clone();
+            crate::block_on_core(async move {
+                manager
+                    .delete_network_instances(vec![id])
+                    .await
+                    .map_err(|e| e.to_string())
+            })?;
             return Err("tunnel session is stopping".into());
         }
         let Some(RunReservation::Unclaimed(reserved_id, generation)) = state.unclaimed_run else {
@@ -374,20 +334,13 @@ impl InstanceCoordinator {
         if let Some(hook) = self.before_superseded_delete.lock().unwrap().clone() {
             hook();
         }
-        #[cfg(not(feature = "core-preview"))]
-        self.manager
-            .delete_network_instance(vec![id])
-            .map_err(|e| e.to_string())?;
-        #[cfg(feature = "core-preview")]
-        {
-            let manager = self.manager.clone();
-            crate::block_on_core(async move {
-                manager
-                    .delete_network_instances(vec![id])
-                    .await
-                    .map_err(|e| e.to_string())
-            })?;
-        }
+        let manager = self.manager.clone();
+        crate::block_on_core(async move {
+            manager
+                .delete_network_instances(vec![id])
+                .await
+                .map_err(|e| e.to_string())
+        })?;
         Err("network instance was superseded".into())
     }
 
@@ -493,8 +446,8 @@ impl InstanceCoordinator {
     }
 
     // Notifications drive configuration changes and exact phase deadlines drive
-    // timeouts. Poll only the lifecycle facts not exposed by upstream 2.6.4:
-    // API readiness during initialization and retain/exit reconciliation later.
+    // timeouts. Poll API readiness during initialization and reconcile
+    // retain/exit changes when no event arrives.
     pub async fn monitor(self: Arc<Self>) {
         let mut subscription: Option<EventBusSubscriber> = None;
         let mut subscribed_generation = 0;
@@ -538,31 +491,14 @@ impl InstanceCoordinator {
                     continue;
                 }
                 subscription = state.events.take().or_else(|| {
-                    #[cfg(not(feature = "core-preview"))]
-                    {
-                        self.manager
-                            .iter()
-                            .find(|v| *v.key() == instance.id)
-                            .and_then(|v| v.subscribe_event())
-                    }
-                    #[cfg(feature = "core-preview")]
-                    {
-                        self.manager
-                            .instance(instance.id)
-                            .and_then(|v| easytier::instance::factory::subscribe_native_instance_event(&v))
-                    }
+                    self.manager
+                        .instance(instance.id)
+                        .and_then(|v| easytier::instance::factory::subscribe_native_instance_event(&v))
                 });
                 subscribed_generation = instance.generation;
                 next_check = Instant::now();
             }
             if Instant::now() >= next_check {
-                #[cfg(not(feature = "core-preview"))]
-                let health = self
-                    .manager
-                    .iter()
-                    .find(|v| *v.key() == instance.id)
-                    .map(|v| (v.is_easytier_running(), v.get_latest_error_msg()));
-                #[cfg(feature = "core-preview")]
                 let health = self.manager.instance(instance.id).map(|v| {
                     (
                         v.state() != easytier_core::instance::CoreInstanceState::Stopped,
@@ -588,9 +524,6 @@ impl InstanceCoordinator {
                     continue;
                 }
                 if matches!(instance.phase, InstancePhase::Initializing(_)) {
-                    #[cfg(not(feature = "core-preview"))]
-                    let is_ready = self.manager.get_instance_service(&instance.id).is_some();
-                    #[cfg(feature = "core-preview")]
                     let is_ready = self.manager.instance(instance.id).is_some_and(|v| v.is_ready());
                     if is_ready {
                         let metadata = {
@@ -646,7 +579,6 @@ impl InstanceCoordinator {
                             // must not receive update before initialization completes.
                             self.refresh_options(instance.generation);
                         }
-                        #[cfg(feature = "core-preview")]
                         Ok(GlobalCtxEvent::DhcpIpv6Changed(_, _)
                             | GlobalCtxEvent::DhcpIpv6Conflicted(_)) => {
                             self.refresh_options(instance.generation);
@@ -699,12 +631,6 @@ impl InstanceCoordinator {
                 return Err("another network instance start is awaiting its post-run hook".into());
             }
             if let Some(active) = &state.active {
-                #[cfg(not(feature = "core-preview"))]
-                let contains_active = self
-                    .manager
-                    .list_network_instance_ids()
-                    .contains(&active.id);
-                #[cfg(feature = "core-preview")]
                 let contains_active = self.manager.instance_ids().contains(&active.id);
                 if active.id != config.get_id()
                     && (!active.phase.is_inserted() || contains_active)
@@ -820,12 +746,6 @@ impl InstanceCoordinator {
             // This ID-only callback may belong to an older delete RPC. A
             // reservation has not reached post-run yet, so absence is expected.
             // Once insertion is confirmed, reconcile against the actual manager.
-            #[cfg(not(feature = "core-preview"))]
-            let contains_active = self
-                .manager
-                .list_network_instance_ids()
-                .contains(&active.id);
-            #[cfg(feature = "core-preview")]
             let contains_active = self.manager.instance_ids().contains(&active.id);
             if !contains_active {
                 self.removed(active.generation);

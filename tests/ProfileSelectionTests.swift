@@ -568,11 +568,11 @@ private enum ProfileSelectionTests {
 
         // Dual-core version metadata and manager resolution.
         precondition(EasyTierCoreVersion.defaultVersion == .stable)
-        precondition(EasyTierCoreVersion.stable.versionNumber == "2.6.4")
+        precondition(EasyTierCoreVersion.stable.versionNumber == "2.7.1")
         precondition(EasyTierCoreVersion.preview.versionNumber == "2.7.1")
-        precondition(EasyTierCoreVersion.stable.commitID == "8428a89d")
+        precondition(EasyTierCoreVersion.stable.commitID == "0d9c52b1")
         precondition(EasyTierCoreVersion.preview.commitID == "0d9c52b1")
-        precondition(EasyTierCoreVersion.stable.detailedVersion == "2.6.4 (8428a89d)")
+        precondition(EasyTierCoreVersion.stable.detailedVersion == "2.7.1 (0d9c52b1)")
         precondition(EasyTierCoreVersion.preview.detailedVersion == "2.7.1 (0d9c52b1)")
         precondition(EasyTierCoreVersion.stable.providerBundleIdentifier == "cn.easytier.tunnel")
         precondition(EasyTierCoreVersion.preview.providerBundleIdentifier == "cn.easytier.tunnel.preview")
