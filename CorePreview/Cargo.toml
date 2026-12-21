@@ -7,10 +7,6 @@ edition = "2021"
 path = "../Core/src/lib.rs"
 crate-type = ["staticlib"]
 
-[features]
-default = ["core-preview"]
-core-preview = []
-
 [profile.release]
 strip = "none"
 
