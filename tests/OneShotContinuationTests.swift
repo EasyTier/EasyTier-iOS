@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
-import EasyTierShared
+import NetworkExtension
+@testable import EasyTierShared
 
 private enum TestFailure: Error, Equatable {
     case first
@@ -15,6 +16,12 @@ struct OneShotContinuationTests {
         await testDuplicateErrorIgnored()
         await testSuccessThenLateDuplicateOnMainQueue()
         await testConcurrentDuplicateResumes()
+        await testOneShotGateSingleAndDuplicate()
+        await testOneShotGateConcurrentClaims()
+        await testOneShotCompletionHelper()
+        await testOneShotManagersHelper()
+        await testOneShotCompletionHandler()
+        await testSafelyWrappers()
         print("OneShotContinuationTests: all passed")
     }
 
@@ -98,6 +105,178 @@ struct OneShotContinuationTests {
             }
             try? await Task.sleep(for: .milliseconds(5))
             precondition(winnerCount.value == 1)
+        }
+    }
+
+    static func testOneShotGateSingleAndDuplicate() async {
+        let gate = OneShotGate()
+        precondition(gate.claim() == true)
+        precondition(gate.claim() == false)
+    }
+
+    static func testOneShotGateConcurrentClaims() async {
+        for _ in 0..<20 {
+            let gate = OneShotGate()
+            let winners = LockedCounter()
+            DispatchQueue.concurrentPerform(iterations: 8) { _ in
+                if gate.claim() {
+                    winners.increment()
+                }
+            }
+            precondition(winners.value == 1)
+        }
+    }
+
+    static func testOneShotCompletionHelper() async {
+        do {
+            try await withOneShotCompletion(operation: "test.completion.success") { complete in
+                complete(nil)
+                complete(TestFailure.second)
+            }
+        } catch {
+            preconditionFailure("Unexpected error: \(error)")
+        }
+
+        do {
+            try await withOneShotCompletion(operation: "test.completion.error") { complete in
+                complete(TestFailure.first)
+                complete(nil)
+            }
+            preconditionFailure("Expected TestFailure.first")
+        } catch let error as TestFailure {
+            precondition(error == .first)
+        } catch {
+            preconditionFailure("Unexpected error type: \(error)")
+        }
+
+        let lateComplete = LockedBox<((any Error)?) -> Void>()
+        do {
+            try await withOneShotCompletion(operation: "test.completion.lateDuplicate") { complete in
+                lateComplete.set(complete)
+                complete(nil)
+            }
+        } catch {
+            preconditionFailure("Unexpected error: \(error)")
+        }
+        lateComplete.get()?(TestFailure.second)
+    }
+
+    static func testOneShotManagersHelper() async {
+        do {
+            let managers = try await withOneShotManagersContinuation(operation: "test.managers.success") { complete in
+                complete([], nil)
+                complete(nil, TestFailure.second)
+            }
+            precondition(managers.isEmpty)
+        } catch {
+            preconditionFailure("Unexpected error: \(error)")
+        }
+
+        do {
+            let managers = try await withOneShotManagersContinuation(operation: "test.managers.fallback") { complete in
+                complete(nil, nil)
+            }
+            precondition(managers.isEmpty)
+        } catch {
+            preconditionFailure("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await withOneShotManagersContinuation(operation: "test.managers.error") { complete in
+                complete(nil, TestFailure.first)
+                complete([], nil)
+            }
+            preconditionFailure("Expected TestFailure.first")
+        } catch let error as TestFailure {
+            precondition(error == .first)
+        } catch {
+            preconditionFailure("Unexpected error type: \(error)")
+        }
+    }
+
+    static func testOneShotCompletionHandler() async {
+        let count = LockedCounter()
+        let handler = oneShotCompletionHandler(operation: "test.handler") { error in
+            count.increment()
+            guard let error = error as? TestFailure else {
+                preconditionFailure("Unexpected error: \(String(describing: error))")
+            }
+            precondition(error == .first)
+        }
+        handler(TestFailure.first)
+        handler(TestFailure.second)
+        handler(nil)
+        precondition(count.value == 1)
+    }
+
+    /// Drives the public wrappers through a fresh manager subclass so no
+    /// existing VPN profile is read or modified. The subclass also returns a
+    /// duplicate callback, matching the iOS 27.2.1 behavior we are guarding.
+    static func testSafelyWrappers() async {
+        let successManager = FakeTunnelManager()
+        do {
+            try await successManager.saveToPreferencesSafely()
+            try await successManager.removeFromPreferencesSafely()
+        } catch {
+            preconditionFailure("Unexpected error: \(error)")
+        }
+        precondition(successManager.saveCalls == 1)
+        precondition(successManager.removeCalls == 1)
+
+        let failingManager = FakeTunnelManager()
+        failingManager.saveBehavior = .failure(TestFailure.first)
+        failingManager.removeBehavior = .failure(TestFailure.second)
+        do {
+            try await failingManager.saveToPreferencesSafely()
+            preconditionFailure("Expected TestFailure.first")
+        } catch let error as TestFailure {
+            precondition(error == .first)
+        } catch {
+            preconditionFailure("Unexpected error type: \(error)")
+        }
+        do {
+            try await failingManager.removeFromPreferencesSafely()
+            preconditionFailure("Expected TestFailure.second")
+        } catch let error as TestFailure {
+            precondition(error == .second)
+        } catch {
+            preconditionFailure("Unexpected error type: \(error)")
+        }
+
+        // Read-only system call; safe to run without changing VPN preferences.
+        _ = try? await NETunnelProviderManager.loadAllFromPreferencesSafely()
+    }
+}
+
+private final class FakeTunnelManager: NETunnelProviderManager {
+    enum Behavior {
+        case success
+        case failure(any Error)
+    }
+
+    var saveBehavior: Behavior = .success
+    var removeBehavior: Behavior = .success
+    var saveCalls = 0
+    var removeCalls = 0
+
+    override func saveToPreferences(completionHandler: (@Sendable ((any Error)?) -> Void)?) {
+        saveCalls += 1
+        deliver(saveBehavior, to: completionHandler)
+    }
+
+    override func removeFromPreferences(completionHandler: (@Sendable ((any Error)?) -> Void)?) {
+        removeCalls += 1
+        deliver(removeBehavior, to: completionHandler)
+    }
+
+    private func deliver(_ behavior: Behavior, to completionHandler: (@Sendable ((any Error)?) -> Void)?) {
+        switch behavior {
+        case .success:
+            completionHandler?(nil)
+            completionHandler?(nil)
+        case .failure(let error):
+            completionHandler?(error)
+            completionHandler?(nil)
         }
     }
 }
