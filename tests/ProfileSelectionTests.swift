@@ -799,6 +799,111 @@ private enum ProfileSelectionTests {
         precondition(supersededMigration.migratedNotices.isEmpty)
         ProfileStore.onOpen = nil
 
-        print("PASS: profile load/save failure recovery, retry and reselection, cancelled sync ownership, no-op sync during manual selection/rename, stale saves, external selection sync, superseded opens, Web config preservation, close/activate races, manual selection ownership, local mode preparation, dual-core resolution")
+        // NetworkExtension preference helpers ignore duplicate completion callbacks.
+        struct DuplicateCallbackError: Error, Equatable {
+            let code: Int
+        }
+
+        final class CountingVPNConnection: NEVPNConnection {
+            var startCount = 0
+            override func startVPNTunnel() throws {
+                startCount += 1
+            }
+        }
+
+        final class DuplicateCallbackTunnelManager: NETunnelProviderManager {
+            nonisolated(unsafe) static var loadAllHandler: (([NETunnelProviderManager]?, (any Error)?) -> Void) -> Void = { completion in
+                completion([], nil)
+            }
+
+            let countingConnection = CountingVPNConnection()
+            var saveResults: [Error?] = [nil, DuplicateCallbackError(code: 2)]
+            var removeResults: [Error?] = [nil, DuplicateCallbackError(code: 3)]
+            var loadResults: [Error?] = [nil, DuplicateCallbackError(code: 4)]
+
+            override var connection: NEVPNConnection { countingConnection }
+
+            override func saveToPreferences(completionHandler: ((Error?) -> Void)? = nil) {
+                for result in saveResults {
+                    completionHandler?(result)
+                }
+            }
+
+            override func removeFromPreferences(completionHandler: ((Error?) -> Void)? = nil) {
+                for result in removeResults {
+                    completionHandler?(result)
+                }
+            }
+
+            override func loadFromPreferences(completionHandler: ((Error?) -> Void)? = nil) {
+                for result in loadResults {
+                    completionHandler?(result)
+                }
+            }
+
+            override class func loadAllFromPreferences(completionHandler: @escaping ([NETunnelProviderManager]?, (any Error)?) -> Void) {
+                loadAllHandler(completionHandler)
+            }
+        }
+
+        let dupManager = DuplicateCallbackTunnelManager()
+        do {
+            try await dupManager.saveToPreferencesSafely()
+            try await dupManager.removeFromPreferencesSafely()
+            try await dupManager.loadFromPreferencesSafely()
+        } catch {
+            preconditionFailure("Unexpected error in one-shot preference helpers: \(error)")
+        }
+
+        dupManager.saveResults = [DuplicateCallbackError(code: 11), nil]
+        var caughtSaveError: DuplicateCallbackError?
+        do {
+            try await dupManager.saveToPreferencesSafely()
+        } catch let error as DuplicateCallbackError {
+            caughtSaveError = error
+        } catch {
+            preconditionFailure("Unexpected error type: \(error)")
+        }
+        precondition(caughtSaveError == DuplicateCallbackError(code: 11))
+
+        let returnedManager = DuplicateCallbackTunnelManager()
+        DuplicateCallbackTunnelManager.loadAllHandler = { completion in
+            completion([returnedManager], nil)
+            completion(nil, DuplicateCallbackError(code: 99))
+        }
+        do {
+            let loadedManagers = try await DuplicateCallbackTunnelManager.loadAllFromPreferencesSafely()
+            precondition(loadedManagers.count == 1 && loadedManagers[0] === returnedManager)
+
+            DuplicateCallbackTunnelManager.loadAllHandler = { completion in
+                completion(nil, nil)
+                completion([returnedManager], nil)
+            }
+            let nilManagers = try await DuplicateCallbackTunnelManager.loadAllFromPreferencesSafely()
+            precondition(nilManagers.isEmpty)
+
+            dupManager.saveResults = [nil, nil]
+            try await connectWithManager(dupManager)
+            precondition(dupManager.countingConnection.startCount == 1)
+        } catch {
+            preconditionFailure("Unexpected error in loadAll/connectWithManager: \(error)")
+        }
+
+        final class CallbackRecorder: @unchecked Sendable {
+            var count = 0
+            var lastError: Error?
+        }
+        let callbackManager = DuplicateCallbackTunnelManager()
+        callbackManager.saveResults = [nil, DuplicateCallbackError(code: 55)]
+        let recorder = CallbackRecorder()
+        connectWithManager(callbackManager) { error in
+            recorder.count += 1
+            recorder.lastError = error
+        }
+        precondition(recorder.count == 1)
+        precondition(recorder.lastError == nil)
+        precondition(callbackManager.countingConnection.startCount == 1)
+
+        print("PASS: profile load/save failure recovery, retry and reselection, cancelled sync ownership, no-op sync during manual selection/rename, stale saves, external selection sync, superseded opens, Web config preservation, close/activate races, manual selection ownership, local mode preparation, dual-core resolution, one-shot preference callbacks")
     }
 }

@@ -63,7 +63,7 @@ struct VPNStatusProvider: TimelineProvider {
 
     private func fetchConnectionStatus() async -> Bool {
         do {
-            let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+            let managers = try await NETunnelProviderManager.loadAllFromPreferencesSafely()
             guard let manager = resolveTunnelManager(from: managers) else {
                 return false
             }
@@ -178,7 +178,7 @@ struct ToggleVPNConnectionIntent: AppIntent {
     static let title: LocalizedStringResource = "toggle_vpn"
 
     func perform() async throws -> some IntentResult {
-        let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+        let managers = try await NETunnelProviderManager.loadAllFromPreferencesSafely()
         guard let manager = resolveTunnelManager(from: managers) else {
             throw TunnelManagerError.unavailable
         }

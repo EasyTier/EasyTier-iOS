@@ -441,15 +441,114 @@ private func configureManagerForConnection(_ manager: NETunnelProviderManager, l
     }
 }
 
+private final class OneShotFlag: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock(initialState: false)
+
+    func claim() -> Bool {
+        lock.withLock { claimed in
+            if claimed {
+                return false
+            }
+            claimed = true
+            return true
+        }
+    }
+}
+
+private final class OneShotContinuation<T>: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock<CheckedContinuation<T, Error>?>(initialState: nil)
+
+    init(_ continuation: CheckedContinuation<T, Error>) {
+        lock.withLock { $0 = continuation }
+    }
+
+    func resume(returning value: sending T) {
+        let continuation = lock.withLock { state -> CheckedContinuation<T, Error>? in
+            let current = state
+            state = nil
+            return current
+        }
+        continuation?.resume(returning: value)
+    }
+
+    func resume(throwing error: Error) {
+        let continuation = lock.withLock { state -> CheckedContinuation<T, Error>? in
+            let current = state
+            state = nil
+            return current
+        }
+        continuation?.resume(throwing: error)
+    }
+}
+
+public extension NEVPNManager {
+    func saveToPreferencesSafely() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let oneShot = OneShotContinuation(continuation)
+            saveToPreferences { error in
+                if let error {
+                    oneShot.resume(throwing: error)
+                } else {
+                    oneShot.resume(returning: ())
+                }
+            }
+        }
+    }
+
+    func removeFromPreferencesSafely() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let oneShot = OneShotContinuation(continuation)
+            removeFromPreferences { error in
+                if let error {
+                    oneShot.resume(throwing: error)
+                } else {
+                    oneShot.resume(returning: ())
+                }
+            }
+        }
+    }
+
+    func loadFromPreferencesSafely() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let oneShot = OneShotContinuation(continuation)
+            loadFromPreferences { error in
+                if let error {
+                    oneShot.resume(throwing: error)
+                } else {
+                    oneShot.resume(returning: ())
+                }
+            }
+        }
+    }
+}
+
+public extension NETunnelProviderManager {
+    static func loadAllFromPreferencesSafely() async throws -> [NETunnelProviderManager] {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[NETunnelProviderManager], Error>) in
+            let oneShot = OneShotContinuation(continuation)
+            Self.loadAllFromPreferences { managers, error in
+                if let error {
+                    oneShot.resume(throwing: error)
+                } else {
+                    nonisolated(unsafe) let result = managers ?? []
+                    oneShot.resume(returning: result)
+                }
+            }
+        }
+    }
+}
+
 public func connectWithManager(_ manager: NETunnelProviderManager, logger: Logger? = nil) async throws {
     configureManagerForConnection(manager, logger: logger)
-    try await manager.saveToPreferences()
+    try await manager.saveToPreferencesSafely()
     try manager.connection.startVPNTunnel()
 }
 
 public func connectWithManager(_ manager: NETunnelProviderManager, logger: Logger? = nil, completionHandler: (@Sendable ((any Error)?) -> Void)? = nil) {
     configureManagerForConnection(manager, logger: logger)
-    manager.saveToPreferences() { error in
+    let oneShot = OneShotFlag()
+    manager.saveToPreferences { error in
+        guard oneShot.claim() else { return }
         if let error {
             completionHandler?(error)
             return

@@ -150,7 +150,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         manager.protocolConfiguration = tunnelProtocol
         manager.isEnabled = true
         do {
-            try await manager.saveToPreferences()
+            try await manager.saveToPreferencesSafely()
             return manager
         } catch {
             Self.logger.error("install() failed: \(String(describing: error))")
@@ -161,10 +161,10 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
     func load() async throws {
         Self.logger.info("load()")
         do {
-            let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+            let managers = try await NETunnelProviderManager.loadAllFromPreferencesSafely()
             let (keptManagers, duplicateManagers) = deduplicateTunnelManagers(managers)
             for m in duplicateManagers {
-                try? await m.removeFromPreferences()
+                try? await m.removeFromPreferencesSafely()
                 Self.logger.info("load() removed duplicate or unknown profile")
             }
 
@@ -336,7 +336,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         guard let manager else { return }
         manager.localizedDescription = name
         manager.protocolConfiguration?.serverAddress = server
-        try? await manager.saveToPreferences()
+        try? await manager.saveToPreferencesSafely()
     }
     
     func fetchRunningInfo(_ callback: @escaping ((NetworkStatus) -> Void)) {
@@ -504,7 +504,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
             manager.onDemandRules = nil
         }
         manager.isOnDemandEnabled = enabled
-        try await manager.saveToPreferences()
+        try await manager.saveToPreferencesSafely()
         isAlwaysOnEnabled = enabled
     }
 
@@ -513,7 +513,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         guard [.disconnected, .invalid].contains(status) else {
             throw NEManagerError.coreSwitchWhileActive
         }
-        let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+        let managers = try await NETunnelProviderManager.loadAllFromPreferencesSafely()
         let hasTargetManager = managers.contains {
             providerBundleIdentifier(of: $0) == version.providerBundleIdentifier
         }
@@ -524,7 +524,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
             if m.isOnDemandEnabled {
                 m.isOnDemandEnabled = false
                 m.onDemandRules = nil
-                try await m.saveToPreferences()
+                try await m.saveToPreferencesSafely()
             }
         }
         let defaults = UserDefaults(suiteName: APP_GROUP_ID)
