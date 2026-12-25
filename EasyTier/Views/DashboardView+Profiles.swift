@@ -56,7 +56,7 @@ extension DashboardView {
         var errorProfileName = previous?.name
         do {
             if saveCurrent, let previous {
-                try currentProfile.prepareForUse()
+                currentProfile.normalizeForDraft()
                 previous.document.profile = currentProfile
                 try await previous.save()
             }
@@ -74,10 +74,7 @@ extension DashboardView {
             var startupMigrationError: Error?
             if let candidate {
                 if updateConnection {
-                    try candidate.document.profile.prepareForUse()
-                    if !candidate.document.profile.isConnectionConfigurationIncomplete {
-                        options = try NetworkExtensionManager.generateOptions(&candidate.document.profile)
-                    }
+                    options = try buildConnectionOptions(for: &candidate.document.profile)
                     try await candidate.save()
                     if needsSaveForMigration {
                         candidate.document.pendingMigration = nil
@@ -85,9 +82,9 @@ extension DashboardView {
                     }
                 } else if needsSaveForMigration {
                     do {
-                        try candidate.document.profile.prepareForUse()
-                        if connectionMode == .local && !candidate.document.profile.isConnectionConfigurationIncomplete {
-                            options = try NetworkExtensionManager.generateOptions(&candidate.document.profile)
+                        candidate.document.profile.normalizeForDraft()
+                        if connectionMode == .local {
+                            options = try buildConnectionOptions(for: &candidate.document.profile)
                         }
                         try await candidate.save()
                         candidate.document.pendingMigration = nil
@@ -113,21 +110,15 @@ extension DashboardView {
                 let selectionChanged = lastSelected != name
                 lastSelected = name
                 if connectionMode == .local {
-                    if let options {
-                        NetworkExtensionManager.saveOptions(options)
-                        if selectionChanged {
-                            WidgetCenter.shared.reloadTimelines(ofKind: "\(APP_BUNDLE_ID).widget")
-                        }
-                    } else {
-                        clearConnectionOptions()
-                    }
+                    publishConnectionOptions(options, reloadWidget: selectionChanged)
                 }
             } else if didMigrate && connectionMode == .local {
-                if let options {
-                    NetworkExtensionManager.saveOptions(options)
-                } else if candidate?.document.profile.isConnectionConfigurationIncomplete == true {
-                    clearConnectionOptions()
+                if options != nil || candidate?.document.profile.isConnectionConfigurationIncomplete == true {
+                    publishConnectionOptions(options)
                 }
+            } else if !updateConnection && connectionMode == .local && lastSelected == name,
+                      candidate?.document.profile.isConnectionConfigurationIncomplete == true {
+                clearConnectionOptions()
             }
             if didMigrate, let pendingMigration, let migratedName = candidate?.name {
                 handleConfigMigration(configName: migratedName, report: pendingMigration)
@@ -153,10 +144,31 @@ extension DashboardView {
     }
 
     @MainActor
-    private func clearConnectionOptions() {
+    func clearConnectionOptions() {
         connectionDefaults?.removeObject(forKey: "VPNConfig")
         connectionDefaults?.synchronize()
         WidgetCenter.shared.reloadTimelines(ofKind: "\(APP_BUNDLE_ID).widget")
+    }
+
+    @MainActor
+    private func buildConnectionOptions(for profile: inout NetworkProfile) throws -> EasyTierOptions? {
+        profile.normalizeForDraft()
+        guard !profile.isConnectionConfigurationIncomplete else {
+            return nil
+        }
+        return try NetworkExtensionManager.generateOptions(&profile)
+    }
+
+    @MainActor
+    private func publishConnectionOptions(_ options: EasyTierOptions?, reloadWidget: Bool = false) {
+        if let options {
+            NetworkExtensionManager.saveOptions(options)
+            if reloadWidget {
+                WidgetCenter.shared.reloadTimelines(ofKind: "\(APP_BUNDLE_ID).widget")
+            }
+        } else {
+            clearConnectionOptions()
+        }
     }
 
     // Prepare the saved connection before the picker publishes local mode.
@@ -169,23 +181,13 @@ extension DashboardView {
         if hasSelectedProfile, let session = selectedSession.session {
             do {
                 let pendingMigration = session.document.pendingMigration.flatMap { $0.isEmpty ? nil : $0 }
-                try session.document.profile.prepareForUse()
-                let options: EasyTierOptions?
-                if session.document.profile.isConnectionConfigurationIncomplete {
-                    options = nil
-                } else {
-                    options = try NetworkExtensionManager.generateOptions(&session.document.profile)
-                }
+                let options = try buildConnectionOptions(for: &session.document.profile)
                 try await session.save()
                 session.document.pendingMigration = nil
                 guard !Task.isCancelled, !isTunnelActive, connectionMode == mode,
                       lastSelected == selection, selectedSession.session === session else { return false }
                 currentProfile = session.document.profile
-                if let options {
-                    NetworkExtensionManager.saveOptions(options)
-                } else {
-                    clearConnectionOptions()
-                }
+                publishConnectionOptions(options)
                 onCommit()
                 if let pendingMigration {
                     handleConfigMigration(configName: session.name, report: pendingMigration)
@@ -218,13 +220,7 @@ extension DashboardView {
                 return false
             }
             let pendingMigration = session.document.pendingMigration.flatMap { $0.isEmpty ? nil : $0 }
-            try session.document.profile.prepareForUse()
-            let options: EasyTierOptions?
-            if session.document.profile.isConnectionConfigurationIncomplete {
-                options = nil
-            } else {
-                options = try NetworkExtensionManager.generateOptions(&session.document.profile)
-            }
+            let options = try buildConnectionOptions(for: &session.document.profile)
             try await session.save()
             session.document.pendingMigration = nil
             guard !Task.isCancelled, !isTunnelActive, connectionMode == mode, lastSelected == selection else {
@@ -241,11 +237,7 @@ extension DashboardView {
             }
             selectedSession.session = session
             currentProfile = session.document.profile
-            if let options {
-                NetworkExtensionManager.saveOptions(options)
-            } else {
-                clearConnectionOptions()
-            }
+            publishConnectionOptions(options)
             onCommit()
             if let pendingMigration {
                 handleConfigMigration(configName: session.name, report: pendingMigration)
@@ -283,24 +275,22 @@ extension DashboardView {
     func saveProfile(saveOptions: Bool = true) async -> Bool {
         if let session = selectedSession.session {
             do {
-                try currentProfile.prepareForUse()
-                session.document.profile = currentProfile
+                var draftProfile = currentProfile
                 let shouldSyncOptions = saveOptions && connectionMode == .local && lastSelected == session.name
                 let options: EasyTierOptions?
-                if shouldSyncOptions && !session.document.profile.isConnectionConfigurationIncomplete {
-                    options = try NetworkExtensionManager.generateOptions(&session.document.profile)
-                    currentProfile = session.document.profile
+                if shouldSyncOptions {
+                    options = try buildConnectionOptions(for: &draftProfile)
                 } else {
+                    draftProfile.normalizeForDraft()
                     options = nil
                 }
+                currentProfile = draftProfile
+                session.document.profile = draftProfile
                 try await session.save()
                 if shouldSyncOptions, connectionMode == .local,
-                   lastSelected == session.name, selectedSession.session === session {
-                    if let options {
-                        NetworkExtensionManager.saveOptions(options)
-                    } else {
-                        clearConnectionOptions()
-                    }
+                   lastSelected == session.name, selectedSession.session === session,
+                   currentProfile == draftProfile {
+                    publishConnectionOptions(options)
                 }
             } catch {
                 profileSelectionLogger.error("save failed: \(error)")

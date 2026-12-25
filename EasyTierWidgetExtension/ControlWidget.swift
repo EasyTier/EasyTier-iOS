@@ -68,6 +68,9 @@ struct ToggleVPNIntent: SetValueIntent {
         }
 
         if value {
+            guard hasReadyConnectionOptions() else {
+                throw TunnelManagerError.unavailable
+            }
             try await connectWithManager(manager)
         } else {
             manager.connection.stopVPNTunnel()

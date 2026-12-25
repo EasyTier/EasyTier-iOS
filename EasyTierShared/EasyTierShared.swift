@@ -539,6 +539,28 @@ public extension NETunnelProviderManager {
     }
 }
 
+public func loadReadyConnectionOptions(
+    defaults: UserDefaults? = UserDefaults(suiteName: APP_GROUP_ID)
+) -> EasyTierOptions? {
+    guard let data = defaults?.data(forKey: "VPNConfig"),
+          let options = try? JSONDecoder().decode(EasyTierOptions.self, from: data) else {
+        return nil
+    }
+    switch options.mode {
+    case .local:
+        return options.config.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : options
+    case .web:
+        let server = options.webManagement?.server.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return server.isEmpty ? nil : options
+    }
+}
+
+public func hasReadyConnectionOptions(
+    defaults: UserDefaults? = UserDefaults(suiteName: APP_GROUP_ID)
+) -> Bool {
+    loadReadyConnectionOptions(defaults: defaults) != nil
+}
+
 public func connectWithManager(_ manager: NETunnelProviderManager, logger: Logger? = nil) async throws {
     configureManagerForConnection(manager, logger: logger)
     try await manager.saveToPreferencesSafely()

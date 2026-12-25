@@ -768,5 +768,26 @@ private enum ConfigModelTests {
             threwUnsupportedListener = true
         }
         precondition(threwUnsupportedListener)
+
+        // Draft normalization never throws on malformed keys, while canConnect / validateForConnection catches them.
+        var badKeyDraft = NetworkProfile()
+        badKeyDraft.enableSecureMode = true
+        badKeyDraft.secureModeLocalPrivateKey = "not-base64!!!"
+        badKeyDraft.normalizeForDraft()
+        precondition(!badKeyDraft.canConnect)
+        precondition(badKeyDraft.connectionValidationIssues.contains(.secureMode(.invalidPrivateKey)))
+
+        // Disabled VPN portal ignores malformed hidden private key.
+        var disabledPortal = NetworkProfile()
+        disabledPortal.enableVPNPortal = false
+        disabledPortal.vpnPortalWireguardPrivateKey = "corrupt-key"
+        precondition(disabledPortal.canConnect)
+        try disabledPortal.validateForConnection()
+
+        // Enabled VPN portal validates private key and clients.
+        var enabledBadPortal = disabledPortal
+        enabledBadPortal.enableVPNPortal = true
+        precondition(!enabledBadPortal.canConnect)
+        precondition(enabledBadPortal.connectionValidationIssues.contains(.vpnPortalKey(.invalidPrivateKey)))
     }
 }

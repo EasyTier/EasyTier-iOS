@@ -187,6 +187,9 @@ struct ToggleVPNConnectionIntent: AppIntent {
         if isConnected {
             manager.connection.stopVPNTunnel()
         } else {
+            guard hasReadyConnectionOptions() else {
+                throw TunnelManagerError.unavailable
+            }
             try await connectWithManager(manager)
         }
 

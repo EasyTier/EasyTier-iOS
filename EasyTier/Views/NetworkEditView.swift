@@ -195,7 +195,6 @@ struct NetworkEditView: View {
                             profile.enterCredentialMode()
                         }
                     }
-                    .disabled(profile.hasDerpPeer)
 #if os(macOS)
                     .buttonStyle(.borderless)
                     .tint(.accentColor)

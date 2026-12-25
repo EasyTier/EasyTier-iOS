@@ -5,7 +5,7 @@ import EasyTierShared
 // Compile the production Dashboard profile workflows with in-memory documents
 // and preferences so asynchronous saves can be paused without touching iCloud
 // or the production App Group.
-struct NetworkProfile {
+struct NetworkProfile: Equatable {
     var name = ""
     var isCredentialIncomplete = false
     var hasDerpValidationError = false
@@ -13,6 +13,15 @@ struct NetworkProfile {
         isCredentialIncomplete || hasDerpValidationError
     }
     var prepareError: Error? = nil
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.name == rhs.name
+            && lhs.isCredentialIncomplete == rhs.isCredentialIncomplete
+            && lhs.hasDerpValidationError == rhs.hasDerpValidationError
+    }
+
+    mutating func normalizeForDraft() {}
+
     mutating func prepareForUse() throws {
         if let prepareError {
             throw prepareError
@@ -66,6 +75,7 @@ enum NetworkExtensionManager {
     static var savedOptions = EasyTierOptions()
     static var hasSavedOptions = true
     static func generateOptions(_ profile: inout NetworkProfile) throws -> EasyTierOptions {
+        try profile.prepareForUse()
         if profile.isCredentialIncomplete {
             throw ValidationError.missingCredentialSecret
         }
@@ -685,6 +695,67 @@ private enum ProfileSelectionTests {
         precondition(derpDraftSavedResult && derpDraftSavedDoc)
         precondition(derpDraftSave.errorMessage == nil)
         precondition(!NetworkExtensionManager.hasSavedOptions)
+
+        // Same-session autosave race: if currentProfile mutates while session.save() is suspended,
+        // stale options from the earlier snapshot must not be published.
+        let raceSave = DashboardView("race-profile")
+        NetworkExtensionManager.savedOptions.config = "before-race"
+        NetworkExtensionManager.hasSavedOptions = true
+        let raceGate = SaveGate()
+        raceSave.selectedSession.session?.onSave = {
+            await raceGate.pause()
+        }
+        let raceTask = Task { await raceSave.saveProfile(saveOptions: true) }
+        await raceGate.waitUntilPaused()
+        raceSave.currentProfile.hasDerpValidationError = true
+        raceGate.resume()
+        let raceSaved = await raceTask.value
+        precondition(raceSaved)
+        precondition(NetworkExtensionManager.savedOptions.config == "before-race")
+
+        // Startup sync of an invalid non-migrating profile clears stale VPNConfig.
+        let invalidStartup = DashboardView("invalid-startup")
+        invalidStartup.selectedSession.session = nil
+        NetworkExtensionManager.savedOptions.config = "stale-valid"
+        NetworkExtensionManager.hasSavedOptions = true
+        let invalidStartupSession = ProfileSession("invalid-startup")
+        invalidStartupSession.document.profile.hasDerpValidationError = true
+        ProfileStore.onOpen = { _ in invalidStartupSession }
+        await invalidStartup.synchronizeSelectedProfile()
+        precondition(invalidStartup.hasSelectedProfile)
+        precondition(invalidStartup.errorMessage == nil)
+        precondition(!NetworkExtensionManager.hasSavedOptions)
+        ProfileStore.onOpen = nil
+
+        // Shared connection readiness guard (EasyTierShared.hasReadyConnectionOptions).
+        let readySuite = "easytier.ready.\(UUID().uuidString)"
+        let readyDefaults = UserDefaults(suiteName: readySuite)!
+        defer { readyDefaults.removePersistentDomain(forName: readySuite) }
+        precondition(!hasReadyConnectionOptions(defaults: readyDefaults))
+
+        var emptyLocal = EasyTierOptions()
+        emptyLocal.mode = .local
+        emptyLocal.config = "   "
+        readyDefaults.set(try! JSONEncoder().encode(emptyLocal), forKey: "VPNConfig")
+        precondition(!hasReadyConnectionOptions(defaults: readyDefaults))
+
+        var validLocal = EasyTierOptions()
+        validLocal.mode = .local
+        validLocal.config = "instance_name = \"ok\""
+        readyDefaults.set(try! JSONEncoder().encode(validLocal), forKey: "VPNConfig")
+        precondition(hasReadyConnectionOptions(defaults: readyDefaults))
+
+        var emptyWeb = EasyTierOptions()
+        emptyWeb.mode = .web
+        emptyWeb.webManagement = WebManagementOptions(server: "  ")
+        readyDefaults.set(try! JSONEncoder().encode(emptyWeb), forKey: "VPNConfig")
+        precondition(!hasReadyConnectionOptions(defaults: readyDefaults))
+
+        var validWeb = EasyTierOptions()
+        validWeb.mode = .web
+        validWeb.webManagement = WebManagementOptions(server: "udp://config-server.easytier.cn:22020/token")
+        readyDefaults.set(try! JSONEncoder().encode(validWeb), forKey: "VPNConfig")
+        precondition(hasReadyConnectionOptions(defaults: readyDefaults))
 
         // A stale incomplete draft save must not clear another profile's Shortcut VPNConfig.
         let staleIncomplete = DashboardView("cred-draft")

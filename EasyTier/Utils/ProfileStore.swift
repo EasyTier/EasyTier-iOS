@@ -261,7 +261,7 @@ struct ProfileDocument: FileDocument {
 
     private static func encode(_ profile: NetworkProfile) throws -> Data {
         var profile = profile
-        try profile.prepareForUse()
+        profile.normalizeForDraft()
         let config = profile.toConfig()
         let encoder = TOMLEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -394,7 +394,7 @@ final class ProfileSession: ObservableObject, Equatable {
                 profileStoreLogger.error("document in conflict: \(self.fileURL.path)")
                 throw ProfileStoreError.conflict(self.fileURL)
             }
-            try self.document.profile.prepareForUse()
+            self.document.profile.normalizeForDraft()
             try self.document.save(to: self.fileURL)
             self.notifyConflictIfNeeded()
         }
@@ -510,7 +510,7 @@ enum ProfileStore {
     static func save(_ profile: NetworkProfile, named configName: String) throws {
         let fileURL = try fileURL(forConfigName: configName)
         var profile = profile
-        try profile.prepareForUse()
+        profile.normalizeForDraft()
         let config = profile.toConfig()
         let encoder = TOMLEncoder()
         encoder.outputFormatting = .sortedKeys

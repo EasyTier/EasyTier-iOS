@@ -288,6 +288,11 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
     }
 
     func saveWebOptions() {
+        let trimmedServer = webServer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedServer.isEmpty else {
+            clearConnectionOptions()
+            return
+        }
         if webMachineID.isEmpty {
             webMachineID = UUID().uuidString.lowercased()
         }
@@ -296,7 +301,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
         var options = EasyTierOptions()
         options.mode = .web
         options.webManagement = WebManagementOptions(
-            server: webServer.trimmingCharacters(in: .whitespacesAndNewlines),
+            server: trimmedServer,
             machineID: webMachineID,
             hostname: effectiveHostname,
             secureMode: webSecureMode
@@ -557,7 +562,9 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
                                 } else {
                                     do {
                                         try currentProfile.validateForConnection()
-                                        ready = await saveProfile()
+                                        let snapshot = currentProfile
+                                        let saved = await saveProfile()
+                                        ready = saved && currentProfile == snapshot && currentProfile.canConnect
                                     } catch {
                                         errorMessage = .init(error.localizedDescription)
                                         ready = false
@@ -582,7 +589,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
                         .adaptiveToolbarLabelStyle(padding: 10)
                     }
                     .disabled(
-                        (connectionMode == .local && (!hasSelectedProfile || currentProfile.isConnectionConfigurationIncomplete) && !isConnected)
+                        (connectionMode == .local && !hasSelectedProfile && !isConnected)
                             || (connectionMode == .web && webServer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isConnected)
                             || manager.isLoading
                             || isPending
@@ -796,7 +803,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
                 return
             }
             do {
-                try currentProfile.prepareForUse()
+                currentProfile.normalizeForDraft()
                 selectedSession.session?.document.profile = currentProfile
                 let config = currentProfile.toConfig()
                 let encoder = TOMLEncoder()
@@ -812,14 +819,22 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
 
     private func saveEditInText(_ text: String) {
         Task { @MainActor in
+            let previousProfile = currentProfile
             do {
                 let config = try TOMLDecoder().decode(NetworkConfig.self, from: text)
-                let profile = NetworkProfile(from: config)
+                var profile = NetworkProfile(from: config)
+                profile.normalizeForDraft()
                 currentProfile = profile
                 selectedSession.session?.document.profile = profile
-                guard await saveProfile() else { return }
+                guard await saveProfile() else {
+                    currentProfile = previousProfile
+                    selectedSession.session?.document.profile = previousProfile
+                    return
+                }
                 editDraft = nil
             } catch {
+                currentProfile = previousProfile
+                selectedSession.session?.document.profile = previousProfile
                 dashboardLogger.error("edit save failed: \(error)")
                 errorMessage = .init(error.localizedDescription)
             }

@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import SwiftUI
 
-enum SecureModeKeyError: LocalizedError {
+enum SecureModeKeyError: LocalizedError, Equatable {
     case invalidPrivateKey
     case invalidPublicKey
     case publicKeyWithoutPrivateKey
@@ -25,7 +25,7 @@ enum SecureModeKeyError: LocalizedError {
     }
 }
 
-enum VPNPortalKeyError: LocalizedError {
+enum VPNPortalKeyError: LocalizedError, Equatable {
     case invalidPrivateKey
 
     var errorDescription: String? {
@@ -36,7 +36,7 @@ enum VPNPortalKeyError: LocalizedError {
     }
 }
 
-enum PeerPublicKeyError: LocalizedError {
+enum PeerPublicKeyError: LocalizedError, Equatable {
     case invalid(peerURI: String)
 
     var errorDescription: String? {
@@ -64,6 +64,29 @@ enum DerpConfigError: LocalizedError, Equatable {
             String(localized: "derp_error.unsupported_with_credential")
         case .unsupportedListener:
             String(localized: "derp_error.unsupported_listener")
+        }
+    }
+}
+
+enum ProfileValidationIssue: LocalizedError, Equatable {
+    case peerPublicKey(PeerPublicKeyError)
+    case derp(DerpConfigError)
+    case secureMode(SecureModeKeyError)
+    case vpnPortalKey(VPNPortalKeyError)
+    case vpnPortalClient(NetworkProfile.VPNPortalClientValidationError)
+
+    var errorDescription: String? {
+        switch self {
+        case .peerPublicKey(let error):
+            error.errorDescription
+        case .derp(let error):
+            error.errorDescription
+        case .secureMode(let error):
+            error.errorDescription
+        case .vpnPortalKey(let error):
+            error.errorDescription
+        case .vpnPortalClient(let error):
+            error.errorDescription
         }
     }
 }
@@ -131,7 +154,7 @@ nonisolated struct NetworkProfile: Identifiable, Equatable {
         }
     }
 
-    enum VPNPortalClientValidationError: Equatable {
+    enum VPNPortalClientValidationError: LocalizedError, Equatable {
         case emptyName
         case invalidName
         case duplicateName
@@ -139,6 +162,23 @@ nonisolated struct NetworkProfile: Identifiable, Equatable {
         case unusableVirtualIP
         case duplicateVirtualIP
         case conflictsWithHostIP
+
+        var errorDescription: String? {
+            switch self {
+            case .emptyName, .invalidName:
+                String(localized: "vpn_portal_invalid_client_name")
+            case .duplicateName:
+                String(localized: "vpn_portal_duplicate_client")
+            case .invalidVirtualIP:
+                String(localized: "vpn_portal_invalid_virtual_ip")
+            case .unusableVirtualIP:
+                String(localized: "vpn_portal_unusable_virtual_ip")
+            case .duplicateVirtualIP:
+                String(localized: "vpn_portal_duplicate_virtual_ip")
+            case .conflictsWithHostIP:
+                String(localized: "vpn_portal_host_ip_conflict")
+            }
+        }
     }
 
     struct VPNPortalClient: Codable, Hashable, Identifiable {
@@ -653,6 +693,21 @@ nonisolated struct NetworkProfile: Identifiable, Equatable {
         }
     }
 
+    /// Best-effort normalization for draft editing and persistence.
+    /// Never throws on incomplete or malformed user input.
+    mutating func normalizeForDraft() {
+        for index in peerConfigs.indices {
+            if let normalized = try? Self.normalizedPeerPublicKey(
+                peerConfigs[index].peerPublicKey,
+                peerURI: peerConfigs[index].uri
+            ) {
+                peerConfigs[index].peerPublicKey = normalized
+            }
+        }
+        try? prepareSecureModeKeys(requireCredentialSecret: false)
+        try? prepareVPNPortalKeys()
+    }
+
     mutating func prepareForUse() throws {
         for index in peerConfigs.indices {
             peerConfigs[index].peerPublicKey = try Self.normalizedPeerPublicKey(
@@ -700,14 +755,95 @@ nonisolated struct NetworkProfile: Identifiable, Equatable {
         }
     }
 
+    var connectionValidationIssues: [ProfileValidationIssue] {
+        var issues: [ProfileValidationIssue] = []
+
+        for peer in peerConfigs {
+            do {
+                _ = try Self.normalizedPeerPublicKey(peer.peerPublicKey, peerURI: peer.uri)
+            } catch let error as PeerPublicKeyError {
+                issues.append(.peerPublicKey(error))
+            } catch {}
+        }
+
+        do {
+            try validateDerpConfig()
+        } catch let error as DerpConfigError {
+            issues.append(.derp(error))
+        } catch {}
+
+        var secureCopy = self
+        do {
+            try secureCopy.prepareSecureModeKeys(requireCredentialSecret: true)
+        } catch let error as SecureModeKeyError {
+            issues.append(.secureMode(error))
+        } catch {}
+
+        if enableVPNPortal {
+            var portalCopy = self
+            do {
+                try portalCopy.prepareVPNPortalKeys()
+            } catch let error as VPNPortalKeyError {
+                issues.append(.vpnPortalKey(error))
+            } catch {}
+
+            let hostStaticIPv4: UInt32? = dhcp ? nil : VPNPortalClient.parseIPv4Address(virtualIPv4.ip)
+            var seenNames = Set<String>()
+            var seenIPs = Set<UInt32>()
+            for client in vpnPortalClients {
+                if let error = client.validate(
+                    existingNames: seenNames,
+                    existingIPv4Addresses: seenIPs,
+                    hostStaticIPv4: hostStaticIPv4
+                ) {
+                    issues.append(.vpnPortalClient(error))
+                }
+                let trimmedName = client.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmedName.isEmpty {
+                    seenNames.insert(trimmedName)
+                }
+                if let parsed = VPNPortalClient.parseIPv4CIDR(ip: client.virtualIP.ip, length: client.virtualIP.length) {
+                    seenIPs.insert(parsed.address)
+                }
+            }
+        }
+
+        return issues
+    }
+
+    var canConnect: Bool {
+        connectionValidationIssues.isEmpty
+    }
+
     var isConnectionConfigurationIncomplete: Bool {
-        isCredentialIncomplete || hasDerpValidationError
+        !canConnect
     }
 
     mutating func validateForConnection() throws {
         try prepareForUse()
         try validateDerpConfig()
         try prepareSecureModeKeys(requireCredentialSecret: true)
+        if enableVPNPortal {
+            let hostStaticIPv4: UInt32? = dhcp ? nil : VPNPortalClient.parseIPv4Address(virtualIPv4.ip)
+            var seenNames = Set<String>()
+            var seenIPs = Set<UInt32>()
+            for client in vpnPortalClients {
+                if let error = client.validate(
+                    existingNames: seenNames,
+                    existingIPv4Addresses: seenIPs,
+                    hostStaticIPv4: hostStaticIPv4
+                ) {
+                    throw error
+                }
+                let trimmedName = client.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmedName.isEmpty {
+                    seenNames.insert(trimmedName)
+                }
+                if let parsed = VPNPortalClient.parseIPv4CIDR(ip: client.virtualIP.ip, length: client.virtualIP.length) {
+                    seenIPs.insert(parsed.address)
+                }
+            }
+        }
     }
 
     mutating func updateSecureModePrivateKey(_ value: String) {
@@ -811,13 +947,10 @@ nonisolated struct NetworkProfile: Identifiable, Equatable {
     }
 
     mutating func prepareVPNPortalKeys() throws {
+        guard enableVPNPortal else { return }
         let trimmed = vpnPortalWireguardPrivateKey.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            if enableVPNPortal {
-                vpnPortalWireguardPrivateKey = Self.generateCurve25519PrivateKey()
-            } else {
-                vpnPortalWireguardPrivateKey = ""
-            }
+            vpnPortalWireguardPrivateKey = Self.generateCurve25519PrivateKey()
             return
         }
         guard let rawPrivateKey = Data(base64Encoded: trimmed) else {

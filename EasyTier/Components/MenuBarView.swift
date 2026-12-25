@@ -22,6 +22,8 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
     private var connectionMode = EasyTierConnectionMode.local.rawValue
     @AppStorage("webManagementServer", store: UserDefaults(suiteName: APP_GROUP_ID))
     private var webServer = ""
+    @AppStorage("VPNConfig", store: UserDefaults(suiteName: APP_GROUP_ID))
+    private var savedVPNConfigData: Data?
     @State private var errorObserver: DarwinNotificationObserver?
 
     private var isConnected: Bool {
@@ -34,10 +36,19 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
 
     private var canConnect: Bool {
         if isConnected { return true }
+        guard let savedVPNConfigData,
+              let options = try? JSONDecoder().decode(EasyTierOptions.self, from: savedVPNConfigData) else {
+            return false
+        }
         if connectionMode == EasyTierConnectionMode.web.rawValue {
-            return !webServer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let server = options.webManagement?.server.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return options.mode == .web
+                && !webServer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !server.isEmpty
         }
         return !(selectedProfileName ?? "").isEmpty
+            && options.mode == .local
+            && !options.config.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var statusColor: Color {
