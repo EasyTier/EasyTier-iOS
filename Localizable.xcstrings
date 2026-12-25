@@ -340,292 +340,60 @@
         }
       }
     },
-    "derp_map.add" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DERP-Map hinzufügen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add DERP map"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir mapa DERP"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter une carte DERP"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DERP マップを追加"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DERP 맵 추가"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавить карту DERP"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加 DERP map"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新增 DERP map"
-          }
-        }
-      }
-    },
     "derp_map.confirm" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Knoten hinzufügen"
+            "value" : "Importieren"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add nodes"
+            "value" : "Import"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añadir nodos"
+            "value" : "Importar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajouter les nœuds"
+            "value" : "Importer"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ノードを追加"
+            "value" : "インポート"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "노드 추가"
+            "value" : "가져오기"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавить узлы"
+            "value" : "Импортировать"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加节点"
+            "value" : "导入"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新增節點"
-          }
-        }
-      }
-    },
-    "derp_map.copied" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kopiert"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copied"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copié"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コピーしました"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "복사됨"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скопировано"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已复制"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已複製"
-          }
-        }
-      }
-    },
-    "derp_map.copy" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "URL kopieren"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy URL"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar URL"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copier l'URL"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "URL をコピー"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "URL 복사"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Копировать URL"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制地址"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "複製網址"
-          }
-        }
-      }
-    },
-    "derp_map.example" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffentliche Map gehostet von Tailscale (Tailcat)"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Public map hosted by Tailscale (Tailcat)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mapa público alojado por Tailscale (Tailcat)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Carte publique hébergée par Tailscale (Tailcat)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailscale がホストする公開マップ（Tailcat）"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailscale이 호스팅하는 공개 맵(Tailcat)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Публичная карта, размещённая Tailscale (Tailcat)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailscale 托管的 Tailcat 公共 map"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailscale 託管的 Tailcat 公開 map"
+            "value" : "匯入"
           }
         }
       }
@@ -693,55 +461,171 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EasyTier liest die Map beim Hinzufügen einmalig ein, fügt nutzbare Knoten als normale derp://-Startknoten hinzu und aktualisiert sie nicht automatisch. DERP erfordert den Sicherheitsmodus und unterstützt keine temporären Zugangsdaten."
+            "value" : "Wird beim Import einmalig gelesen; verfügbare Knoten werden als Startknoten hinzugefügt und nicht automatisch aktualisiert. Erfordert den Sicherheitsmodus und unterstützt keine Zugangsdaten."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EasyTier reads the map once when you add it. It appends ordinary derp:// initial nodes and never refreshes them automatically. DERP requires Secure Mode and does not support temporary credentials."
+            "value" : "Read once on import; available nodes are appended as initial nodes and won't auto-refresh. Requires Secure Mode and does not support credentials."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EasyTier lee el mapa una sola vez al añadirlo, agrega los nodos utilizables como nodos iniciales derp:// normales y no los actualiza automáticamente. DERP requiere el modo seguro y no admite credenciales temporales."
+            "value" : "Se lee una sola vez al importar; los nodos disponibles se añaden como nodos iniciales y no se actualizan automáticamente. Requiere modo seguro y no admite credenciales."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EasyTier lit la carte une seule fois lors de l'ajout, ajoute les nœuds utilisables comme nœuds initiaux derp:// ordinaires et ne les actualise jamais automatiquement. DERP nécessite le mode sécurisé et ne prend pas en charge les justificatifs temporaires."
+            "value" : "Lu une seule fois lors de l'importation ; les nœuds disponibles sont ajoutés comme nœuds initiaux sans actualisation automatique. Nécessite le mode sécurisé et ne prend pas en charge les identifiants."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EasyTier は追加時にマップを一度だけ読み込み、利用可能なノードを通常の derp:// 初期ノードとして追加します。自動更新は行われません。DERP にはセキュアモードが必要で、一時認証情報はサポートされません。"
+            "value" : "インポート時に一度だけ読み込まれ、利用可能なノードが初期ノードに追加されます（自動更新されません）。セキュアモードが必要で、認証情報は非対応です。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EasyTier는 추가 시 맵을 한 번만 읽어 사용 가능한 노드를 일반 derp:// 초기 노드로 추가하며 자동으로 새로 고치지 않습니다. DERP는 보안 모드가 필요하며 임시 자격 증명을 지원하지 않습니다."
+            "value" : "가져올 때 한 번만 읽으며 사용 가능한 노드가 초기 노드로 추가되고 자동 새로고침되지 않습니다. 보안 모드가 필요하며 자격 증명은 지원하지 않습니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EasyTier считывает карту один раз при добавлении, добавляет подходящие узлы как обычные начальные узлы derp:// и не обновляет их автоматически. Для DERP требуется безопасный режим; временные учётные данные не поддерживаются."
+            "value" : "Читается один раз при импорте; доступные узлы добавляются как начальные и не обновляются автоматически. Требуется безопасный режим, учётные данные не поддерживаются."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加时仅读取一次 map，将可用节点追加为普通 derp:// 初始节点，后续不会自动刷新。DERP 要求开启安全模式，且不支持临时凭证。"
+            "value" : "导入时仅读取一次，可用节点将追加为初始节点，不会自动刷新。需开启安全模式，不支持临时凭证。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新增時僅讀取一次 map，將可用節點附加為一般 derp:// 初始節點，後續不會自動重新整理。DERP 要求開啟安全模式，且不支援臨時憑證。"
+            "value" : "匯入時僅讀取一次，可用節點將附加為初始節點，不會自動重新整理。需開啟安全模式，不支援臨時憑證。"
+          }
+        }
+      }
+    },
+    "derp_map.import_action" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus DERP Map importieren…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import from DERP Map…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar desde DERP Map…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer depuis une DERP Map…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DERP Map からインポート…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DERP Map에서 가져오기…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать из DERP Map…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从 DERP Map 导入…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從 DERP Map 匯入…"
+          }
+        }
+      }
+    },
+    "derp_map.import_title" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DERP Map importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import DERP Map"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar DERP Map"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer une DERP Map"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DERP Map をインポート"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DERP Map 가져오기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импорт DERP Map"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入 DERP Map"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入 DERP Map"
           }
         }
       }
@@ -809,55 +693,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verwende eine öffentliche HTTPS-URL ohne Zugangsdaten oder Fragment (#) oder füge das Map-JSON ein."
+            "value" : "Gib eine HTTP- oder HTTPS-URL ohne Zugangsdaten und Fragment (#) ein oder füge das DERP-Map-JSON ein."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use a public HTTPS URL without credentials or a fragment, or paste the map JSON."
+            "value" : "Enter an HTTP or HTTPS URL without credentials or fragments (#), or paste DERP map JSON."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa una URL HTTPS pública sin credenciales ni fragmento (#), o pega el JSON del mapa."
+            "value" : "Introduce una URL HTTP o HTTPS sin credenciales ni fragmentos (#), o pega el JSON de la DERP map."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utilisez une URL HTTPS publique sans identifiants ni fragment (#), ou collez le JSON de la carte."
+            "value" : "Saisissez une URL HTTP ou HTTPS sans identifiants ni fragment (#), ou collez le JSON de la DERP map."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "認証情報やフラグメント（#）を含まない公開 HTTPS URL を入力するか、マップの JSON を貼り付けてください。"
+            "value" : "認証情報やフラグメント（#）を含まない HTTP または HTTPS URL を入力するか、DERP map の JSON を貼り付けてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "자격 증명이나 프래그먼트(#)가 없는 공개 HTTPS URL을 입력하거나 맵 JSON을 붙여넣으세요."
+            "value" : "인증 정보나 프래그먼트(#)가 없는 HTTP 또는 HTTPS URL을 입력하거나 DERP map JSON을 붙여넣으세요."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Укажите публичный HTTPS URL без учётных данных и фрагмента (#) или вставьте JSON карты."
+            "value" : "Введите URL HTTP или HTTPS без учётных данных и фрагмента (#) или вставьте JSON DERP map."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请输入不含用户名、密码和片段标识（#）的公网 HTTPS 地址，或粘贴 map 的 JSON 内容。"
+            "value" : "请输入不含用户名、密码和片段标识（#）的 HTTP 或 HTTPS 地址，或粘贴 DERP map 的 JSON 内容。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請輸入不含使用者名稱、密碼與片段識別（#）的公開 HTTPS 網址，或貼上 map 的 JSON 內容。"
+            "value" : "請輸入不含使用者名稱、密碼與片段識別（#）的 HTTP 或 HTTPS 網址，或貼上 DERP map 的 JSON 內容。"
           }
         }
       }
@@ -925,55 +809,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öffentliche HTTPS-URL oder JSON-Inhalt einer DERP-Map einfügen"
+            "value" : "HTTP(S)-URL oder JSON"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paste a public HTTPS URL or the contents of a DERP map JSON file"
+            "value" : "HTTP(S) URL or JSON"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pega una URL HTTPS pública o el contenido JSON de un mapa DERP"
+            "value" : "URL HTTP(S) o JSON"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Collez une URL HTTPS publique ou le contenu JSON d'une carte DERP"
+            "value" : "URL HTTP(S) ou JSON"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "公開 HTTPS URL または DERP マップの JSON 内容を入力してください"
+            "value" : "HTTP(S) URL または JSON"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "공개 HTTPS URL 또는 DERP 맵 JSON 내용을 붙여넣으세요"
+            "value" : "HTTP(S) URL 또는 JSON"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вставьте публичный HTTPS URL или содержимое JSON-файла карты DERP"
+            "value" : "HTTP(S) URL или JSON"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "粘贴公网 HTTPS 地址或 DERP map 的 JSON 内容"
+            "value" : "HTTP(S) 地址或 JSON"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "貼上公開 HTTPS 網址或 DERP map 的 JSON 內容"
+            "value" : "HTTP(S) 網址或 JSON"
           }
         }
       }
@@ -1032,64 +916,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已新增 %lld 個 DERP 節點，略過 %lld 個重複節點。"
-          }
-        }
-      }
-    },
-    "derp_map.tailcat" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailcat verwendet eine gemeinsame Adresse und öffentliche Schlüssel – kein Tailscale-Konto erforderlich. Gehostetes DERP leitet Datenverkehr nur weiter, wenn Direktverbindungen fehlschlagen, begrenzt die Bandbreite, deckt wenige Regionen ab und protokolliert Metadaten. Betreibe für mehr Datenschutz, Durchsatz oder Kontrolle deinen eigenen DERP-Dienst."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailcat uses a shared address and public keys. No Tailscale account or control-plane authorization is required. Hosted DERP relays traffic only when direct connections fail. It limits bandwidth, covers few regions and keeps metadata logs, making it unsuitable for privacy-sensitive or high-throughput use. Run your own DERP service for greater privacy, throughput or control."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailcat usa una dirección compartida y claves públicas; no requiere cuenta de Tailscale ni autorización del plano de control. El DERP alojado solo retransmite tráfico cuando fallan las conexiones directas, limita el ancho de banda, cubre pocas regiones y guarda registros de metadatos. Ejecuta tu propio servicio DERP para mayor privacidad, rendimiento o control."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailcat utilise une adresse partagée et des clés publiques, sans compte Tailscale ni autorisation du plan de contrôle. Le DERP hébergé ne relaie le trafic qu'en cas d'échec de la connexion directe, limite la bande passante, couvre peu de régions et conserve des journaux de métadonnées. Hébergez votre propre service DERP pour plus de confidentialité, de débit ou de contrôle."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailcat は共有アドレスと公開鍵を使用するため、Tailscale アカウントやコントロールプレーンの認証は不要です。ホスト型 DERP は直接接続に失敗した場合のみトラフィックを中継し、帯域制限や対応地域の少なさ、メタデータログの保持があるため、プライバシー重視や高スループット用途には適しません。より高いプライバシーや性能が必要な場合は独自の DERP サービスを運用してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailcat은 공유 주소와 공개키를 사용하므로 Tailscale 계정이나 제어 평면 인증이 필요하지 않습니다. 호스팅 DERP는 직접 연결에 실패할 때만 트래픽을 릴레이하며 대역폭 제한, 제한된 리전 및 메타데이터 로그 보관으로 인해 개인정보 보호나 고대역폭 용도에는 적합하지 않습니다. 더 높은 개인정보 보호, 처리량 또는 제어가 필요하면 자체 DERP 서비스를 운영하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailcat использует общий адрес и открытые ключи — учётная запись Tailscale или авторизация не требуются. Размещённый DERP ретранслирует трафик только при сбое прямого соединения, ограничивает пропускную способность, охватывает мало регионов и хранит журналы метаданных. Для большей конфиденциальности, скорости или контроля разверните собственный сервис DERP."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailcat 使用共享地址和公钥，无需 Tailscale 账号或控制平面授权。托管的 DERP 仅在直连失败时中继流量，带宽受限、覆盖区域较少，并保留元数据日志，不适合对隐私敏感或高吞吐量场景。如需更高隐私、带宽或自主控制，建议自建 DERP 服务。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tailcat 使用共用位址與公鑰，無需 Tailscale 帳號或控制平面授權。託管的 DERP 僅在直連失敗時中繼流量，頻寬受限、涵蓋區域較少，並保留中繼資料日誌，不適合對隱私敏感或高吞吐量場景。如需更高隱私、頻寬或自主控制，建議自建 DERP 服務。"
           }
         }
       }

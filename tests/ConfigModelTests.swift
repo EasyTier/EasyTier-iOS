@@ -691,25 +691,30 @@ private enum ConfigModelTests {
         }
         precondition(threwTooLarge)
 
-        // Source validation: valid HTTPS URLs and JSON vs rejected inputs.
+        // Source validation: valid HTTP(S) URLs and JSON vs rejected inputs.
         precondition(DerpMapImporter.validateSource("") == nil)
-        precondition(DerpMapImporter.validateSource(DerpMapImporter.publicMapURL) == nil)
+        precondition(DerpMapImporter.validateSource("https://relay.example.com/derpmap.json") == nil)
+        precondition(DerpMapImporter.validateSource("http://127.0.0.1:8080/derpmap.json") == nil)
         precondition(DerpMapImporter.validateSource("https://relay.example.com:8443/derpmap.json?v=1") == nil)
         precondition(DerpMapImporter.validateSource(validJSON) == nil)
         precondition(DerpMapImporter.validateSource("{not-json") == .invalidMap)
 
         for invalidURL in [
-            "http://tailcat.dev/derpmap.json",
+            "ftp://relay.example.com/derpmap.json",
             "file:///tmp/derpmap.json",
             "derpmap.json",
             "https://user@example.com/map.json",
             "https://user:pass@example.com/map.json",
+            "http://user@example.com/map.json",
             "https://example.com/map.json#frag",
+            "http://example.com/map.json#frag",
             "https://example.com:0/map.json",
+            "http://example.com:0/map.json",
             "https:///map.json",
+            "http:///map.json",
         ] {
             precondition(DerpMapImporter.validateSource(invalidURL) == .invalidSource, invalidURL)
-            precondition(DerpMapImporter.validateHTTPSURL(invalidURL) == nil, invalidURL)
+            precondition(DerpMapImporter.validateURL(invalidURL) == nil, invalidURL)
         }
     }
 

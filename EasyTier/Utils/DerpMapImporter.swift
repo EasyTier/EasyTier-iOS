@@ -29,7 +29,6 @@ enum DerpMapImportError: Error, LocalizedError, Equatable {
 enum DerpMapImporter {
     static let maxMapBytes = 1024 * 1024
     static let fetchTimeoutSeconds: TimeInterval = 10
-    static let publicMapURL = "https://tailcat.dev/derpmap.json"
 
     private struct DerpMapPayload: Decodable {
         let regions: [String: Region]
@@ -78,11 +77,11 @@ enum DerpMapImporter {
             }
             return nil
         }
-        return validateHTTPSURL(trimmed) == nil ? .invalidSource : nil
+        return validateURL(trimmed) == nil ? .invalidSource : nil
     }
 
-    /// Validates an absolute `https://` URL without credentials, fragments, or port 0.
-    static func validateHTTPSURL(_ raw: String) -> URL? {
+    /// Validates an absolute `http://` or `https://` URL without credentials, fragments, or port 0.
+    static func validateURL(_ raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
               !trimmed.contains("#"),
@@ -90,10 +89,15 @@ enum DerpMapImporter {
             return nil
         }
         let lower = trimmed.lowercased()
-        guard lower.hasPrefix("https://") else {
+        let schemePrefix: String
+        if lower.hasPrefix("https://") {
+            schemePrefix = "https://"
+        } else if lower.hasPrefix("http://") {
+            schemePrefix = "http://"
+        } else {
             return nil
         }
-        let afterScheme = trimmed.dropFirst("https://".count)
+        let afterScheme = trimmed.dropFirst(schemePrefix.count)
         guard let firstChar = afterScheme.first, firstChar != "/" else {
             return nil
         }
@@ -110,7 +114,8 @@ enum DerpMapImporter {
             }
         }
         guard let components = URLComponents(string: trimmed),
-              components.scheme?.lowercased() == "https",
+              let scheme = components.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
               components.user == nil,
               components.password == nil,
               components.fragment == nil,
@@ -179,7 +184,7 @@ enum DerpMapImporter {
         return peers
     }
 
-    /// Imports DERP peer URLs from raw JSON or an absolute `https://` URL.
+    /// Imports DERP peer URLs from raw JSON or an absolute `http://`/`https://` URL.
     static func importPeers(
         from source: String,
         session: URLSession? = nil
@@ -196,7 +201,7 @@ enum DerpMapImporter {
         if trimmed.hasPrefix("{") {
             data = Data(trimmed.utf8)
         } else {
-            guard let url = validateHTTPSURL(trimmed) else {
+            guard let url = validateURL(trimmed) else {
                 throw DerpMapImportError.invalidSource
             }
             data = try await fetch(url: url, session: session)

@@ -283,11 +283,11 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
                             selectedPeerRoute = SelectedPeerRoute(id: overlay.peerId)
                         } label: {
                             HStack(spacing: 8) {
-                                Text("Peer ID \(overlay.peerId)")
+                                Text(verbatim: "Peer ID \(overlay.peerId)")
                                     .font(.caption)
                                     .monospacedDigit()
                                 Spacer()
-                                Text("\(String(localized: "status.overlay_owner")) \(overlay.ownerPeerId)")
+                                Text(verbatim: "\(String(localized: "status.overlay_owner")) \(overlay.ownerPeerId)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
@@ -297,7 +297,7 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
                         .buttonStyle(.plain)
                     }
                 } label: {
-                    Text("\(String(localized: "status.overlay_peers")) (\(overlayPeers.count))")
+                    Text(verbatim: "\(String(localized: "status.overlay_peers")) (\(overlayPeers.count))")
                         .font(.subheadline)
                 }
             }
@@ -508,7 +508,7 @@ struct RemotePeerRowView: View {
                     let costColor: Color = isOverlayNextHop ? .teal : (pair.route.cost == 1 ? .blue : .purple)
                     Group {
                         if isOverlayNextHop {
-                            Text("\(String(localized: "status.overlay")) (\(pair.route.cost))")
+                            Text(verbatim: "\(String(localized: "status.overlay")) (\(pair.route.cost))")
                         } else {
                             Text(pair.route.cost == 1 ? "p2p" : "relay_\(pair.route.cost)")
                         }

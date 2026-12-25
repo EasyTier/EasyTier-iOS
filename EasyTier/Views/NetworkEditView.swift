@@ -4,7 +4,12 @@ struct NetworkEditView: View {
     @Environment(\.horizontalSizeClass) var sizeClass
     @Binding var profile: NetworkProfile
     @State var showProxyCIDREditor = false
-    @State var showDerpMapSheet = false
+    @State var showDerpMapAlert = false
+    @State var derpMapSource = ""
+    @State var isImportingDerpMap = false
+    @State var derpMapImportTask: Task<Void, Never>?
+    @State var derpMapImportResult: (added: Int, skipped: Int)?
+    @State var derpMapErrorMessage: TextItem?
     @State var editingProxyCIDR: NetworkProfile.ProxyCIDR = .init()
     @State var editingPeerPublicKey: PeerPublicKeyEditContext?
     @State var selectedPane: EditPane?
@@ -24,8 +29,26 @@ struct NetworkEditView: View {
                     editingPeerPublicKey = nil
                 }
             }
-            .sheet(isPresented: $showDerpMapSheet) {
-                DerpMapSheet(peers: $profile.peerConfigs)
+            .alert("derp_map.import_title", isPresented: $showDerpMapAlert) {
+                TextField("derp_map.source", text: $derpMapSource)
+                    .adaptiveNoTextInputAutocapitalization()
+                    .autocorrectionDisabled()
+                if #available(iOS 26.0, macOS 26.0, *) {
+                    Button(role: .cancel) {}
+                    Button("derp_map.confirm", role: .confirm, action: startDerpMapImport)
+                } else {
+                    Button("common.cancel", role: .cancel) {}
+                    Button("derp_map.confirm", action: startDerpMapImport)
+                }
+            } message: {
+                Text("derp_map.help")
+            }
+            .alert(item: $derpMapErrorMessage) { msg in
+                Alert(title: Text("common.error"), message: Text(msg.text))
+            }
+            .onDisappear {
+                derpMapImportTask?.cancel()
+                derpMapImportTask = nil
             }
     }
     
@@ -262,22 +285,75 @@ struct NetworkEditView: View {
                         .labelsHidden()
                     }
                 )
-                Button {
-                    showDerpMapSheet = true
-                } label: {
-                    HStack {
-                        Image(systemName: "plus.circle.fill")
-                        Text("derp_map.add")
-                    }
-                }
-#if os(macOS)
-                .buttonStyle(.borderless)
-                .tint(.accentColor)
-#endif
             } header: {
                 Text("initial_nodes")
             } footer: {
-                Text("initial_nodes_help")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("initial_nodes_help")
+                    HStack(spacing: 8) {
+                        Button("derp_map.import_action") {
+                            derpMapSource = ""
+                            derpMapImportResult = nil
+                            showDerpMapAlert = true
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.footnote)
+                        .disabled(isImportingDerpMap)
+
+                        if isImportingDerpMap {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
+                    if let derpMapImportResult {
+                        Text(
+                            verbatim: String(
+                                format: String(localized: "derp_map.success"),
+                                Int64(derpMapImportResult.added),
+                                Int64(derpMapImportResult.skipped)
+                            )
+                        )
+                        .foregroundStyle(.tint)
+                    }
+                }
+            }
+        }
+    }
+
+    private func startDerpMapImport() {
+        let input = derpMapSource.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isImportingDerpMap, !input.isEmpty else { return }
+        if let validationError = DerpMapImporter.validateSource(input) {
+            derpMapErrorMessage = .init(validationError.errorDescription ?? String(localized: "derp_map.invalid_source"))
+            return
+        }
+        derpMapImportResult = nil
+        isImportingDerpMap = true
+        derpMapImportTask?.cancel()
+        derpMapImportTask = Task {
+            do {
+                let imported = try await DerpMapImporter.importPeers(from: input)
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    derpMapImportResult = DerpMapImporter.mergePeers(imported: imported, into: &profile.peerConfigs)
+                    isImportingDerpMap = false
+                }
+            } catch is CancellationError {
+                await MainActor.run {
+                    isImportingDerpMap = false
+                }
+            } catch let error as DerpMapImportError {
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    derpMapErrorMessage = .init(error.errorDescription ?? String(localized: "derp_map.fetch_failed"))
+                    isImportingDerpMap = false
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    derpMapErrorMessage = .init(String(localized: "derp_map.fetch_failed"))
+                    isImportingDerpMap = false
+                }
             }
         }
     }
