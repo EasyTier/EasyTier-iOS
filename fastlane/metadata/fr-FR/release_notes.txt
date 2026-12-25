@@ -1,3 +1,4 @@
-- Ajout de la prise en charge du chinois traditionnel, du japonais, du coréen, du français, de l'allemand, de l'espagnol et du russe
-- Correction de plusieurs problèmes pouvant entraîner des plantages
-- Optimisation des détails de l'interface
+- Mise à niveau du cœur vers EasyTier 2.7.2
+- Amélioration de la vue d'état avec des détails de pairs et des débits en temps réel enrichis
+- Amélioration de l'édition et de la validation des configurations, avec ajout d'une option de réinitialisation
+- Amélioration de la stabilité globale et optimisation des détails de l'interface

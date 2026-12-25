@@ -1,3 +1,4 @@
-- Added support for Traditional Chinese, Japanese, Korean, French, German, Spanish, and Russian
-- Fixed several issues that could cause crashes
-- Refined UI details
+- Upgraded core to EasyTier 2.7.2
+- Enhanced the status view with improved peer details and real-time traffic metrics
+- Improved configuration editing and validation, and added a reset option
+- Improved overall stability and refined UI details

@@ -1,3 +1,4 @@
-- Añadido soporte para chino tradicional, japonés, coreano, francés, alemán, español y ruso
-- Corregidos varios problemas que podían provocar cierres inesperados
-- Detalles de la interfaz optimizados
+- Núcleo actualizado a EasyTier 2.7.2
+- Vista de estado mejorada con información de nodos y velocidades en tiempo real
+- Edición y validación de configuraciones mejoradas, con una nueva opción de restablecimiento
+- Estabilidad general mejorada y detalles de la interfaz optimizados

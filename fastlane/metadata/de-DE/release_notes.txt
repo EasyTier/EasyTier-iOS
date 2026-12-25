@@ -1,3 +1,4 @@
-- Unterstützung für Traditionelles Chinesisch, Japanisch, Koreanisch, Französisch, Deutsch, Spanisch und Russisch hinzugefügt
-- Mehrere Probleme behoben, die zu Abstürzen führen konnten
-- UI-Details optimiert
+- Kern auf EasyTier 2.7.2 aktualisiert
+- Statusansicht mit verbesserten Peer-Details und Echtzeit-Datenraten erweitert
+- Bearbeitung und Validierung von Konfigurationen verbessert sowie eine Zurücksetzen-Option hinzugefügt
+- Allgemeine Stabilität verbessert und UI-Details optimiert
