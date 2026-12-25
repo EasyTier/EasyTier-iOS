@@ -20,8 +20,8 @@
 		060000012F00000000000001 /* libEasyTierShared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0526D8422F17D98E00968CE2 /* libEasyTierShared.a */; };
 		060000022F00000000000002 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 055836302F04D26700139811 /* NetworkExtension.framework */; };
 		060000032F00000000000003 /* SystemConfiguration.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 059A7D692F9C966E001778FC /* SystemConfiguration.framework */; };
-		060000042F00000000000004 /* libeasytier_ios_legacy.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 060000062F00000000000006 /* libeasytier_ios_legacy.a */; };
-		060000052F00000000000005 /* EasyTierNetworkExtensionLegacy.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 060000072F00000000000007 /* EasyTierNetworkExtensionLegacy.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		060000042F00000000000004 /* libeasytier_ios_alter.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 060000062F00000000000006 /* libeasytier_ios_alter.a */; };
+		060000052F00000000000005 /* EasyTierNetworkExtensionAlter.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 060000072F00000000000007 /* EasyTierNetworkExtensionAlter.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		060000162F00000000000016 /* CoreVersions.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 060000152F00000000000015 /* CoreVersions.generated.swift */; };
 		7A59B81B2F1641100069728D /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A59B81A2F1641100069728D /* WidgetKit.framework */; };
 		7A59B81D2F1641100069728D /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A59B81C2F1641100069728D /* SwiftUI.framework */; };
@@ -62,7 +62,7 @@
 			containerPortal = 051C6A032F03AB0000AF29B1 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 060000102F00000000000010;
-			remoteInfo = EasyTierNetworkExtensionLegacy;
+			remoteInfo = EasyTierNetworkExtensionAlter;
 		};
 		7A59B82C2F1641110069728D /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -91,7 +91,7 @@
 			files = (
 				7A59B82E2F1641110069728D /* EasyTierWidgetExtension.appex in Embed Foundation Extensions */,
 				055836392F04D26700139811 /* EasyTierNetworkExtension.appex in Embed Foundation Extensions */,
-				060000052F00000000000005 /* EasyTierNetworkExtensionLegacy.appex in Embed Foundation Extensions */,
+				060000052F00000000000005 /* EasyTierNetworkExtensionAlter.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -108,8 +108,8 @@
 		058EB1C12F20AFD800BE84F9 /* Cargo.toml */ = {isa = PBXFileReference; lastKnownFileType = text; path = Cargo.toml; sourceTree = "<group>"; };
 		059A7D692F9C966E001778FC /* SystemConfiguration.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SystemConfiguration.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.4.sdk/System/Library/Frameworks/SystemConfiguration.framework; sourceTree = DEVELOPER_DIR; };
 		05B61F5B2F05056D00646DDC /* libeasytier_ios.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libeasytier_ios.a; sourceTree = "<group>"; };
-		060000062F00000000000006 /* libeasytier_ios_legacy.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libeasytier_ios_legacy.a; sourceTree = "<group>"; };
-		060000072F00000000000007 /* EasyTierNetworkExtensionLegacy.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EasyTierNetworkExtensionLegacy.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		060000062F00000000000006 /* libeasytier_ios_alter.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libeasytier_ios_alter.a; sourceTree = "<group>"; };
+		060000072F00000000000007 /* EasyTierNetworkExtensionAlter.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EasyTierNetworkExtensionAlter.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		060000152F00000000000015 /* CoreVersions.generated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreVersions.generated.swift; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A59B8192F1641100069728D /* EasyTierWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EasyTierWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A59B81A2F1641100069728D /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
@@ -131,12 +131,12 @@
 			);
 			target = 051C6A0A2F03AB0000AF29B1 /* EasyTier */;
 		};
-		0600000A2F0000000000000A /* Exceptions for "EasyTierNetworkExtension" folder in "EasyTierNetworkExtensionLegacy" target */ = {
+		0600000A2F0000000000000A /* Exceptions for "EasyTierNetworkExtension" folder in "EasyTierNetworkExtensionAlter" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = 060000102F00000000000010 /* EasyTierNetworkExtensionLegacy */;
+			target = 060000102F00000000000010 /* EasyTierNetworkExtensionAlter */;
 		};
 		7A59B8322F1641110069728D /* Exceptions for "EasyTierWidgetExtension" folder in "EasyTierWidgetExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
@@ -165,7 +165,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				0558363A2F04D26700139811 /* Exceptions for "EasyTierNetworkExtension" folder in "EasyTierNetworkExtension" target */,
-				0600000A2F0000000000000A /* Exceptions for "EasyTierNetworkExtension" folder in "EasyTierNetworkExtensionLegacy" target */,
+				0600000A2F0000000000000A /* Exceptions for "EasyTierNetworkExtension" folder in "EasyTierNetworkExtensionAlter" target */,
 			);
 			path = EasyTierNetworkExtension;
 			sourceTree = "<group>";
@@ -212,7 +212,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				060000042F00000000000004 /* libeasytier_ios_legacy.a in Frameworks */,
+				060000042F00000000000004 /* libeasytier_ios_alter.a in Frameworks */,
 				060000012F00000000000001 /* libEasyTierShared.a in Frameworks */,
 				060000022F00000000000002 /* NetworkExtension.framework in Frameworks */,
 				060000032F00000000000003 /* SystemConfiguration.framework in Frameworks */,
@@ -252,7 +252,7 @@
 			children = (
 				051C6A0B2F03AB0000AF29B1 /* EasyTier.app */,
 				0558362E2F04D26600139811 /* EasyTierNetworkExtension.appex */,
-				060000072F00000000000007 /* EasyTierNetworkExtensionLegacy.appex */,
+				060000072F00000000000007 /* EasyTierNetworkExtensionAlter.appex */,
 				7A59B8192F1641100069728D /* EasyTierWidgetExtension.appex */,
 				0526D8422F17D98E00968CE2 /* libEasyTierShared.a */,
 			);
@@ -264,7 +264,7 @@
 			children = (
 				059A7D692F9C966E001778FC /* SystemConfiguration.framework */,
 				05B61F5B2F05056D00646DDC /* libeasytier_ios.a */,
-				060000062F00000000000006 /* libeasytier_ios_legacy.a */,
+				060000062F00000000000006 /* libeasytier_ios_alter.a */,
 				055836302F04D26700139811 /* NetworkExtension.framework */,
 				7A59B81A2F1641100069728D /* WidgetKit.framework */,
 				7A59B81C2F1641100069728D /* SwiftUI.framework */,
@@ -374,9 +374,9 @@
 			productReference = 0558362E2F04D26600139811 /* EasyTierNetworkExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
-		060000102F00000000000010 /* EasyTierNetworkExtensionLegacy */ = {
+		060000102F00000000000010 /* EasyTierNetworkExtensionAlter */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 060000132F00000000000013 /* Build configuration list for PBXNativeTarget "EasyTierNetworkExtensionLegacy" */;
+			buildConfigurationList = 060000132F00000000000013 /* Build configuration list for PBXNativeTarget "EasyTierNetworkExtensionAlter" */;
 			buildPhases = (
 				0600000D2F0000000000000D /* Build EasyTier Core Preview */,
 				0600000E2F0000000000000E /* Sources */,
@@ -391,11 +391,11 @@
 			fileSystemSynchronizedGroups = (
 				055836322F04D26700139811 /* EasyTierNetworkExtension */,
 			);
-			name = EasyTierNetworkExtensionLegacy;
+			name = EasyTierNetworkExtensionAlter;
 			packageProductDependencies = (
 			);
 			productName = NetworkExtensionPreview;
-			productReference = 060000072F00000000000007 /* EasyTierNetworkExtensionLegacy.appex */;
+			productReference = 060000072F00000000000007 /* EasyTierNetworkExtensionAlter.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 		7A59B8182F1641100069728D /* EasyTierWidgetExtension */ = {
@@ -475,7 +475,7 @@
 			targets = (
 				051C6A0A2F03AB0000AF29B1 /* EasyTier */,
 				0558362D2F04D26600139811 /* EasyTierNetworkExtension */,
-				060000102F00000000000010 /* EasyTierNetworkExtensionLegacy */,
+				060000102F00000000000010 /* EasyTierNetworkExtensionAlter */,
 				7A59B8182F1641100069728D /* EasyTierWidgetExtension */,
 				0526D8412F17D98E00968CE2 /* EasyTierShared */,
 			);
@@ -552,7 +552,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ -f \"$HOME/.cargo/env\" ]; then\n    . \"$HOME/.cargo/env\"\nfi\nPATH=\"${HOME}/.local/bin:${PATH}\"\nif [ -f \"/opt/homebrew/bin/brew\" ]; then\n    eval \"$(/opt/homebrew/bin/brew shellenv)\"\nfi\n\ncd \"${PROJECT_DIR}/CoreLegacy\"\n\nfor ARCH in ${ARCHS}\ndo\n    case \"${ARCH}\" in\n        \"arm64\")\n            PREFIX=\"aarch64\"\n            ;;\n        \"x86_64\")\n            PREFIX=\"x86_64\"\n            ;;\n        *)\n            echo \"Unknown arch: ${ARCHS}\"\n            exit -1\n            ;;\n    esac\n\n    case \"${PLATFORM_NAME}\" in\n        \"iphoneos\")\n            TARGET=\"$PREFIX-apple-ios\"\n            ;;\n        \"iphonesimulator\")\n            TARGET=\"$PREFIX-apple-ios-sim\"\n            ;;\n        \"macosx\")\n            TARGET=\"$PREFIX-apple-darwin\"\n            ;;\n        *)\n            echo \"Unknown platform: ${PLATFORM_NAME}\"\n            exit -1\n            ;;\n    esac\n\n    if [ \"${CONFIGURATION}\" = \"Debug\" ]; then\n        cargo build --target $TARGET\n    else\n        cargo build --target $TARGET --release\n    fi\ndone\n";
+			shellScript = "if [ -f \"$HOME/.cargo/env\" ]; then\n    . \"$HOME/.cargo/env\"\nfi\nPATH=\"${HOME}/.local/bin:${PATH}\"\nif [ -f \"/opt/homebrew/bin/brew\" ]; then\n    eval \"$(/opt/homebrew/bin/brew shellenv)\"\nfi\n\ncd \"${PROJECT_DIR}/CoreAlter\"\n\nfor ARCH in ${ARCHS}\ndo\n    case \"${ARCH}\" in\n        \"arm64\")\n            PREFIX=\"aarch64\"\n            ;;\n        \"x86_64\")\n            PREFIX=\"x86_64\"\n            ;;\n        *)\n            echo \"Unknown arch: ${ARCHS}\"\n            exit -1\n            ;;\n    esac\n\n    case \"${PLATFORM_NAME}\" in\n        \"iphoneos\")\n            TARGET=\"$PREFIX-apple-ios\"\n            ;;\n        \"iphonesimulator\")\n            TARGET=\"$PREFIX-apple-ios-sim\"\n            ;;\n        \"macosx\")\n            TARGET=\"$PREFIX-apple-darwin\"\n            ;;\n        *)\n            echo \"Unknown platform: ${PLATFORM_NAME}\"\n            exit -1\n            ;;\n    esac\n\n    if [ \"${CONFIGURATION}\" = \"Debug\" ]; then\n        cargo build --target $TARGET\n    else\n        cargo build --target $TARGET --release\n    fi\ndone\n";
 		};
 		060000172F00000000000017 /* Generate Core Versions */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -564,7 +564,7 @@
 			inputPaths = (
 				"$(PROJECT_DIR)/scripts/generate-core-versions.sh",
 				"$(PROJECT_DIR)/Core/Cargo.lock",
-				"$(PROJECT_DIR)/CoreLegacy/Cargo.lock",
+				"$(PROJECT_DIR)/CoreAlter/Cargo.lock",
 			);
 			name = "Generate Core Versions";
 			outputFileListPaths = (
@@ -574,7 +574,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"${PROJECT_DIR}/scripts/generate-core-versions.sh\" \"${PROJECT_DIR}/Core/Cargo.lock\" \"${PROJECT_DIR}/CoreLegacy/Cargo.lock\" \"${BUILT_PRODUCTS_DIR}/CoreVersions.generated.swift\"\n";
+			shellScript = "\"${PROJECT_DIR}/scripts/generate-core-versions.sh\" \"${PROJECT_DIR}/Core/Cargo.lock\" \"${PROJECT_DIR}/CoreAlter/Cargo.lock\" \"${BUILT_PRODUCTS_DIR}/CoreVersions.generated.swift\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -640,7 +640,7 @@
 		};
 		060000142F00000000000014 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 060000102F00000000000010 /* EasyTierNetworkExtensionLegacy */;
+			target = 060000102F00000000000010 /* EasyTierNetworkExtensionAlter */;
 			targetProxy = 060000092F00000000000009 /* PBXContainerItemProxy */;
 		};
 		7A59B82D2F1641110069728D /* PBXTargetDependency */ = {
@@ -1135,7 +1135,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/EasyTierNetworkExtension";
 				INFOPLIST_FILE = EasyTierNetworkExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = EasyTierNetworkExtensionLegacy;
+				INFOPLIST_KEY_CFBundleDisplayName = EasyTierNetworkExtensionAlter;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1145,31 +1145,31 @@
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*][arch=arm64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/aarch64-apple-ios/debug",
+					"${PROJECT_DIR}/CoreAlter/target/aarch64-apple-ios/debug",
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*][arch=x86_64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/x86_64-apple-ios/debug",
+					"${PROJECT_DIR}/CoreAlter/target/x86_64-apple-ios/debug",
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*][arch=arm64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/aarch64-apple-ios-sim/debug",
+					"${PROJECT_DIR}/CoreAlter/target/aarch64-apple-ios-sim/debug",
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*][arch=x86_64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/x86_64-apple-ios-sim/debug",
+					"${PROJECT_DIR}/CoreAlter/target/x86_64-apple-ios-sim/debug",
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=macosx*][arch=arm64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/aarch64-apple-darwin/debug",
+					"${PROJECT_DIR}/CoreAlter/target/aarch64-apple-darwin/debug",
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=macosx*][arch=x86_64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/x86_64-apple-darwin/debug",
+					"${PROJECT_DIR}/CoreAlter/target/x86_64-apple-darwin/debug",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MARKETING_VERSION = 1.3.1;
-				PRODUCT_BUNDLE_IDENTIFIER = "cn.easytier.tunnel-legacy";
+				PRODUCT_BUNDLE_IDENTIFIER = "cn.easytier.tunnel-alter";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
@@ -1213,7 +1213,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/EasyTierNetworkExtension";
 				INFOPLIST_FILE = EasyTierNetworkExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = EasyTierNetworkExtensionLegacy;
+				INFOPLIST_KEY_CFBundleDisplayName = EasyTierNetworkExtensionAlter;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1223,31 +1223,31 @@
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*][arch=arm64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/aarch64-apple-ios/release",
+					"${PROJECT_DIR}/CoreAlter/target/aarch64-apple-ios/release",
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*][arch=x86_64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/x86_64-apple-ios/release",
+					"${PROJECT_DIR}/CoreAlter/target/x86_64-apple-ios/release",
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*][arch=arm64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/aarch64-apple-ios-sim/release",
+					"${PROJECT_DIR}/CoreAlter/target/aarch64-apple-ios-sim/release",
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*][arch=x86_64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/x86_64-apple-ios-sim/release",
+					"${PROJECT_DIR}/CoreAlter/target/x86_64-apple-ios-sim/release",
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=macosx*][arch=arm64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/aarch64-apple-darwin/release",
+					"${PROJECT_DIR}/CoreAlter/target/aarch64-apple-darwin/release",
 				);
 				"LIBRARY_SEARCH_PATHS[sdk=macosx*][arch=x86_64]" = (
 					"$(inherited)",
-					"${PROJECT_DIR}/CoreLegacy/target/x86_64-apple-darwin/release",
+					"${PROJECT_DIR}/CoreAlter/target/x86_64-apple-darwin/release",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MARKETING_VERSION = 1.3.1;
-				PRODUCT_BUNDLE_IDENTIFIER = "cn.easytier.tunnel-legacy";
+				PRODUCT_BUNDLE_IDENTIFIER = "cn.easytier.tunnel-alter";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
@@ -1414,7 +1414,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		060000132F00000000000013 /* Build configuration list for PBXNativeTarget "EasyTierNetworkExtensionLegacy" */ = {
+		060000132F00000000000013 /* Build configuration list for PBXNativeTarget "EasyTierNetworkExtensionAlter" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				060000112F00000000000011 /* Debug */,

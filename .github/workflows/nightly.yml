@@ -74,11 +74,11 @@ jobs:
 
           APP_PATH="${ARCHIVE_PATH}/Products/Applications/EasyTier.app"
           TUNNEL_PATH="${APP_PATH}/PlugIns/EasyTierNetworkExtension.appex"
-          TUNNEL_LEGACY_PATH="${APP_PATH}/PlugIns/EasyTierNetworkExtensionLegacy.appex"
+          TUNNEL_ALTER_PATH="${APP_PATH}/PlugIns/EasyTierNetworkExtensionAlter.appex"
           WIDGET_PATH="${APP_PATH}/PlugIns/EasyTierWidgetExtension.appex"
           APP_ENTITLEMENTS="${RUNNER_TEMP}/EasyTier.signing.entitlements"
           TUNNEL_ENTITLEMENTS="${RUNNER_TEMP}/EasyTierNetworkExtension.signing.entitlements"
-          TUNNEL_LEGACY_ENTITLEMENTS="${RUNNER_TEMP}/EasyTierNetworkExtensionLegacy.signing.entitlements"
+          TUNNEL_ALTER_ENTITLEMENTS="${RUNNER_TEMP}/EasyTierNetworkExtensionAlter.signing.entitlements"
           WIDGET_ENTITLEMENTS="${RUNNER_TEMP}/EasyTierWidgetExtension.signing.entitlements"
 
           create_signing_entitlements() {
@@ -114,8 +114,8 @@ jobs:
             "${TUNNEL_ENTITLEMENTS}"
           create_signing_entitlements \
             EasyTierNetworkExtension/EasyTierNetworkExtension.entitlements \
-            "${TUNNEL_LEGACY_PATH}" \
-            "${TUNNEL_LEGACY_ENTITLEMENTS}"
+            "${TUNNEL_ALTER_PATH}" \
+            "${TUNNEL_ALTER_ENTITLEMENTS}"
           create_signing_entitlements \
             EasyTierWidgetExtension/EasyTierWidgetExtension.entitlements \
             "${WIDGET_PATH}" \
@@ -140,8 +140,8 @@ jobs:
             --sign - \
             --timestamp=none \
             --generate-entitlement-der \
-            --entitlements "${TUNNEL_LEGACY_ENTITLEMENTS}" \
-            "${TUNNEL_LEGACY_PATH}"
+            --entitlements "${TUNNEL_ALTER_ENTITLEMENTS}" \
+            "${TUNNEL_ALTER_PATH}"
           codesign \
             --force \
             --sign - \

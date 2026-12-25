@@ -90,7 +90,7 @@ OLD_STABLE_COMMIT_LITERAL="$(format_optional_swift_string "$OLD_STABLE_COMMIT")"
 mkdir -p "$(dirname "$OUTPUT_SWIFT")"
 
 cat > "$OUTPUT_SWIFT" <<EOF
-// Generated from Core/Cargo.lock and CoreLegacy/Cargo.lock. Do not edit.
+// Generated from Core/Cargo.lock and CoreAlter/Cargo.lock. Do not edit.
 enum EasyTierGeneratedCoreVersions {
     static let stable = "$STABLE_VERSION"
     static let stableCommit: String? = $STABLE_COMMIT_LITERAL
