@@ -567,10 +567,13 @@ nonisolated struct NetworkConfig: Codable {
 
         var proto: String
 
+        var comment: String?
+
         enum CodingKeys: String, CodingKey {
             case bindAddr = "bind_addr"
             case dstAddr = "dst_addr"
             case proto
+            case comment
         }
     }
 
@@ -781,10 +784,12 @@ nonisolated struct NetworkConfig: Codable {
         })
 
         self.portForward = emptyAsNil(profile.portForwards.map {
-            PortForwardConfig(
+            let trimmedComment = $0.comment.trimmingCharacters(in: .whitespacesAndNewlines)
+            return PortForwardConfig(
                 bindAddr: "\($0.bindAddr):\($0.bindPort)",
                 dstAddr: "\($0.destAddr):\($0.destPort)",
-                proto: $0.proto
+                proto: $0.proto,
+                comment: trimmedComment.isEmpty ? nil : trimmedComment
             )
         })
 

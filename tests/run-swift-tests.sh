@@ -28,6 +28,6 @@ xcrun swiftc -swift-version 5 -parse-as-library \
 xcrun swiftc -swift-version 5 -parse-as-library \
   -module-cache-path "$test_dir/cache" \
   EasyTier/Models/{ACLModels,ConfigModels,ConfigMigration,ProfileModels}.swift \
-  EasyTier/Utils/TextItem.swift tests/ConfigModelTests.swift \
+  EasyTier/Utils/{DerpMapImporter,TextItem}.swift tests/ConfigModelTests.swift \
   -o "$test_dir/config-model-tests"
 "$test_dir/config-model-tests"

@@ -22,7 +22,10 @@ private enum ConfigModelTests {
         try testConfigSourceAndPreservedFields()
         testVPNPortalClientValidation()
         try testLegacyConfigMigrationDetectionAndIdempotency()
-        print("PASS: DHCP/DHCPv6, VPN portal v2.7.1, credential mode, DNS zones, compression/encryption/flags, ACL enums, ConfigSource, ConfigMigration")
+        try testPortForwardCommentRoundTrip()
+        try testDerpMapParsingValidationAndMerge()
+        try testDerpConfigValidation()
+        print("PASS: DHCP/DHCPv6, VPN portal v2.7.1, credential mode, DNS zones, compression/encryption/flags, ACL enums, ConfigSource, ConfigMigration, PortForward comments, DERP map & config validation")
     }
 
     private static func testDHCPAndDHCPv6RoundTrip() throws {
@@ -552,5 +555,209 @@ private enum ConfigModelTests {
         """
         let v271Probe = try decodeJSON(LegacyConfigMigrationProbe.self, from: v271JSON)
         precondition(v271Probe.report.isEmpty)
+    }
+
+    private static func testPortForwardCommentRoundTrip() throws {
+        var profile = NetworkProfile()
+        profile.portForwards = [
+            .init(
+                bindAddr: "0.0.0.0",
+                bindPort: 11011,
+                destAddr: "192.168.94.33",
+                destPort: 11011,
+                proto: "tcp",
+                comment: "  SSH jump host  "
+            ),
+            .init(
+                bindAddr: "127.0.0.1",
+                bindPort: 5353,
+                destAddr: "10.126.126.1",
+                destPort: 53,
+                proto: "udp",
+                comment: "   "
+            ),
+            .init(
+                bindAddr: "127.0.0.1",
+                bindPort: 8080,
+                destAddr: "10.126.126.2",
+                destPort: 80,
+                proto: "tcp",
+                comment: ""
+            ),
+        ]
+
+        let encoded = try encodeJSONObject(profile.toConfig())
+        let forwards = encoded["port_forward"] as! [[String: Any]]
+        precondition(forwards.count == 3)
+        precondition(forwards[0]["comment"] as? String == "SSH jump host")
+        precondition(forwards[1]["comment"] == nil)
+        precondition(forwards[2]["comment"] == nil)
+
+        let roundTripped = NetworkProfile(from: try decodeJSON(
+            NetworkConfig.self,
+            from: String(decoding: try JSONSerialization.data(withJSONObject: encoded), as: UTF8.self)
+        ))
+        precondition(roundTripped.portForwards.count == 3)
+        precondition(roundTripped.portForwards[0].comment == "SSH jump host")
+        precondition(roundTripped.portForwards[1].comment.isEmpty)
+        precondition(roundTripped.portForwards[2].comment.isEmpty)
+    }
+
+    private static func testDerpMapParsingValidationAndMerge() throws {
+        // Region ordering, STUNOnly skipping, default port 443, explicit port, and in-map dedup.
+        let validJSON = """
+        {
+          "Regions": {
+            "2": {
+              "RegionID": 2,
+              "Nodes": [
+                {"RegionID": 2, "HostName": "second.example.com", "DERPPort": 8443},
+                {"RegionID": 2, "HostName": "skip.example.com", "STUNOnly": true},
+                {"RegionID": 2, "HostName": "SECOND.EXAMPLE.COM", "DERPPort": 8443}
+              ]
+            },
+            "1": {
+              "RegionID": 1,
+              "Nodes": [
+                {"RegionID": 1, "HostName": "first.example.com", "DERPPort": 0},
+                {"RegionID": 1, "HostName": "third.example.com"}
+              ]
+            }
+          }
+        }
+        """
+        let parsed = try DerpMapImporter.parse(data: Data(validJSON.utf8))
+        precondition(parsed == [
+            "derp://first.example.com:443",
+            "derp://third.example.com:443",
+            "derp://second.example.com:8443",
+        ])
+
+        // Merge deduplicates against implicit 443, trailing slash, and case differences.
+        var existing: [NetworkProfile.PeerSetting] = [
+            .init(uri: "derp://FIRST.EXAMPLE.COM/"),
+            .init(uri: "tcp://public.easytier.top:11010"),
+        ]
+        let summary = DerpMapImporter.mergePeers(imported: parsed, into: &existing)
+        precondition(summary.added == 2)
+        precondition(summary.skipped == 1)
+        precondition(existing.map(\.uri) == [
+            "derp://FIRST.EXAMPLE.COM/",
+            "tcp://public.easytier.top:11010",
+            "derp://third.example.com:443",
+            "derp://second.example.com:8443",
+        ])
+
+        // Empty regions / STUN-only map throws .noNodes.
+        for emptyMap in [
+            #"{"Regions":{}}"#,
+            #"{"Regions":{"1":{"RegionID":1,"Nodes":[{"RegionID":1,"HostName":"stun.example.com","STUNOnly":true}]}}}"#,
+        ] {
+            var threwNoNodes = false
+            do {
+                _ = try DerpMapImporter.parse(data: Data(emptyMap.utf8))
+            } catch DerpMapImportError.noNodes {
+                threwNoNodes = true
+            }
+            precondition(threwNoNodes, emptyMap)
+        }
+
+        // Invalid maps throw .invalidMap.
+        for badMap in [
+            "{}",
+            #"{"Regions":{"0":{"RegionID":0,"Nodes":[]}}}"#,
+            #"{"Regions":{"1":{"RegionID":2,"Nodes":[]}}}"#,
+            #"{"Regions":{"1":{"RegionID":1,"Nodes":[{"RegionID":2,"HostName":"a.example.com"}]}}}"#,
+            #"{"Regions":{"1":{"RegionID":1,"Nodes":[{"RegionID":1,"HostName":"a.example.com","InsecureForTests":true}]}}}"#,
+            #"{"Regions":{"1":{"RegionID":1,"Nodes":[{"RegionID":1,"HostName":"bad/host"}]}}}"#,
+            #"{"Regions":{"1":{"RegionID":1,"Nodes":[{"RegionID":1,"HostName":"-bad.example.com"}]}}}"#,
+        ] {
+            var threwInvalidMap = false
+            do {
+                _ = try DerpMapImporter.parse(data: Data(badMap.utf8))
+            } catch DerpMapImportError.invalidMap {
+                threwInvalidMap = true
+            }
+            precondition(threwInvalidMap, badMap)
+        }
+
+        // Oversized payload throws .tooLarge.
+        let oversized = Data(repeating: 0x20, count: DerpMapImporter.maxMapBytes + 1)
+        var threwTooLarge = false
+        do {
+            _ = try DerpMapImporter.parse(data: oversized)
+        } catch DerpMapImportError.tooLarge {
+            threwTooLarge = true
+        }
+        precondition(threwTooLarge)
+
+        // Source validation: valid HTTPS URLs and JSON vs rejected inputs.
+        precondition(DerpMapImporter.validateSource("") == nil)
+        precondition(DerpMapImporter.validateSource(DerpMapImporter.publicMapURL) == nil)
+        precondition(DerpMapImporter.validateSource("https://relay.example.com:8443/derpmap.json?v=1") == nil)
+        precondition(DerpMapImporter.validateSource(validJSON) == nil)
+        precondition(DerpMapImporter.validateSource("{not-json") == .invalidMap)
+
+        for invalidURL in [
+            "http://tailcat.dev/derpmap.json",
+            "file:///tmp/derpmap.json",
+            "derpmap.json",
+            "https://user@example.com/map.json",
+            "https://user:pass@example.com/map.json",
+            "https://example.com/map.json#frag",
+            "https://example.com:0/map.json",
+            "https:///map.json",
+        ] {
+            precondition(DerpMapImporter.validateSource(invalidURL) == .invalidSource, invalidURL)
+            precondition(DerpMapImporter.validateHTTPSURL(invalidURL) == nil, invalidURL)
+        }
+    }
+
+    private static func testDerpConfigValidation() throws {
+        // DERP peer with secure mode disabled is allowed in draft prepareForUse() but rejected on connect.
+        var disabledSecure = NetworkProfile()
+        disabledSecure.peerConfigs = [.init(uri: "derp://relay.example.com:443")]
+        disabledSecure.enableSecureMode = false
+        precondition(disabledSecure.hasDerpPeer)
+        try disabledSecure.prepareForUse()
+
+        var threwRequiresSecure = false
+        do {
+            try disabledSecure.validateForConnection()
+        } catch DerpConfigError.requiresSecureMode {
+            threwRequiresSecure = true
+        }
+        precondition(threwRequiresSecure)
+
+        // Enabling secure mode allows connecting with DERP peer.
+        disabledSecure.enableSecureMode = true
+        try disabledSecure.validateForConnection()
+
+        // Credential mode with DERP peer is rejected.
+        var credentialDerp = NetworkProfile()
+        credentialDerp.peerConfigs = [.init(uri: "DERP://relay.example.com:443")]
+        credentialDerp.enterCredentialMode()
+        credentialDerp.updateCredentialSecret(NetworkProfile.generateCurve25519PrivateKey())
+
+        var threwUnsupportedCredential = false
+        do {
+            try credentialDerp.validateForConnection()
+        } catch DerpConfigError.unsupportedWithCredential {
+            threwUnsupportedCredential = true
+        }
+        precondition(threwUnsupportedCredential)
+
+        // DERP listener is rejected.
+        var derpListener = NetworkProfile()
+        derpListener.listenerURLs = [.init("derp://0.0.0.0:443")]
+        precondition(derpListener.hasDerpListener)
+
+        var threwUnsupportedListener = false
+        do {
+            try derpListener.validateForConnection()
+        } catch DerpConfigError.unsupportedListener {
+            threwUnsupportedListener = true
+        }
+        precondition(threwUnsupportedListener)
     }
 }

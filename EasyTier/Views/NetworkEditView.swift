@@ -4,6 +4,7 @@ struct NetworkEditView: View {
     @Environment(\.horizontalSizeClass) var sizeClass
     @Binding var profile: NetworkProfile
     @State var showProxyCIDREditor = false
+    @State var showDerpMapSheet = false
     @State var editingProxyCIDR: NetworkProfile.ProxyCIDR = .init()
     @State var editingPeerPublicKey: PeerPublicKeyEditContext?
     @State var selectedPane: EditPane?
@@ -22,6 +23,9 @@ struct NetworkEditView: View {
                     }
                     editingPeerPublicKey = nil
                 }
+            }
+            .sheet(isPresented: $showDerpMapSheet) {
+                DerpMapSheet(peers: $profile.peerConfigs)
             }
     }
     
@@ -168,6 +172,7 @@ struct NetworkEditView: View {
                             profile.enterCredentialMode()
                         }
                     }
+                    .disabled(profile.hasDerpPeer)
 #if os(macOS)
                     .buttonStyle(.borderless)
                     .tint(.accentColor)
@@ -201,10 +206,21 @@ struct NetworkEditView: View {
             } header: {
                 Text("network_security")
             } footer: {
-                if profile.useCredential {
-                    Text("credential_mode_hint")
-                } else {
-                    Text("secure_mode_hint")
+                VStack(alignment: .leading, spacing: 6) {
+                    if profile.hasDerpPeer {
+                        if profile.useCredential {
+                            Text("derp_error.unsupported_with_credential")
+                                .foregroundStyle(.red)
+                        } else if !profile.enableSecureMode {
+                            Text("derp_error.requires_secure_mode")
+                                .foregroundStyle(.red)
+                        }
+                    }
+                    if profile.useCredential {
+                        Text("credential_mode_hint")
+                    } else {
+                        Text("secure_mode_hint")
+                    }
                 }
             }
 
@@ -246,6 +262,18 @@ struct NetworkEditView: View {
                         .labelsHidden()
                     }
                 )
+                Button {
+                    showDerpMapSheet = true
+                } label: {
+                    HStack {
+                        Image(systemName: "plus.circle.fill")
+                        Text("derp_map.add")
+                    }
+                }
+#if os(macOS)
+                .buttonStyle(.borderless)
+                .tint(.accentColor)
+#endif
             } header: {
                 Text("initial_nodes")
             } footer: {
@@ -362,7 +390,7 @@ struct NetworkEditView: View {
 
             VPNPortalSettingsSection(profile: $profile)
             
-            Section("listener_urls") {
+            Section {
                 ListEditor(newItemTitle: "common_text.add_listener_url", items: $profile.listenerURLs, addItemFactory: { "" }, rowContent: {
                     TextField(
                         "example.listener_url",
@@ -372,6 +400,13 @@ struct NetworkEditView: View {
                         .labelsHidden()
                         .font(.body.monospaced())
                 })
+            } header: {
+                Text("listener_urls")
+            } footer: {
+                if profile.hasDerpListener {
+                    Text("derp_error.unsupported_listener")
+                        .foregroundStyle(.red)
+                }
             }
             
             Section {
@@ -563,6 +598,12 @@ struct NetworkEditView: View {
                         .frame(width: 60)
                         .numberKeyboardType()
                     }
+                    TextField(
+                        "port_forwards_comment",
+                        text: $forward.comment,
+                        prompt: Text("port_forwards_comment")
+                    )
+                    .labelsHidden()
                 }
                 .padding(.vertical, 5)
             })

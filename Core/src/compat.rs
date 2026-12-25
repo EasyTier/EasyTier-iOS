@@ -85,6 +85,7 @@ pub(crate) fn adapt_v271_toml_for_v264(raw: &str) -> Result<AdaptedToml, String>
     adapt_dns(&mut root, &mut warnings)?;
     adapt_vpn_portal(&mut root, &mut warnings)?;
     adapt_acl(&mut root)?;
+    adapt_port_forwards(&mut root);
     adapt_source(&mut root);
     strip_v271_top_level_fields(&mut root, &mut warnings);
     adapt_flags(&mut root, &mut fixups, &mut warnings)?;
@@ -425,6 +426,17 @@ fn map_acl_protocol(name: &str) -> Option<i64> {
         "icmpv6" => Some(4),
         "any" => Some(5),
         _ => None,
+    }
+}
+
+fn adapt_port_forwards(root: &mut Table) {
+    let Some(forwards) = root.get_mut("port_forward").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for item in forwards {
+        if let Some(table) = item.as_table_mut() {
+            table.remove("comment");
+        }
     }
 }
 
@@ -1032,5 +1044,35 @@ enabled = false
         ))
         .unwrap_err();
         assert!(!invalid_priv_err.contains(secret_garbage));
+    }
+
+    #[test]
+    fn port_forward_strips_v272_comment_and_preserves_rule() {
+        let raw = r#"
+[[port_forward]]
+bind_addr = "0.0.0.0:11011"
+dst_addr = "192.168.94.33:11011"
+proto = "tcp"
+comment = "SSH jump host"
+
+[[port_forward]]
+bind_addr = "127.0.0.1:5353"
+dst_addr = "10.126.126.1:53"
+proto = "udp"
+"#;
+
+        let adapted = adapt_v271_toml_for_v264(raw).unwrap();
+        assert!(adapted.warnings.is_empty());
+        assert!(!adapted.toml.contains("comment"));
+
+        let cfg = load_v264_compat_config(raw).unwrap();
+        let forwards = cfg.get_port_forwards();
+        assert_eq!(forwards.len(), 2);
+        assert_eq!(forwards[0].bind_addr.to_string(), "0.0.0.0:11011");
+        assert_eq!(forwards[0].dst_addr.to_string(), "192.168.94.33:11011");
+        assert_eq!(forwards[0].proto, "tcp");
+        assert_eq!(forwards[1].bind_addr.to_string(), "127.0.0.1:5353");
+        assert_eq!(forwards[1].dst_addr.to_string(), "10.126.126.1:53");
+        assert_eq!(forwards[1].proto, "udp");
     }
 }

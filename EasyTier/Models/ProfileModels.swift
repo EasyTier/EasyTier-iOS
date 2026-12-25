@@ -51,6 +51,23 @@ enum PeerPublicKeyError: LocalizedError {
     }
 }
 
+enum DerpConfigError: LocalizedError, Equatable {
+    case requiresSecureMode
+    case unsupportedWithCredential
+    case unsupportedListener
+
+    var errorDescription: String? {
+        switch self {
+        case .requiresSecureMode:
+            String(localized: "derp_error.requires_secure_mode")
+        case .unsupportedWithCredential:
+            String(localized: "derp_error.unsupported_with_credential")
+        case .unsupportedListener:
+            String(localized: "derp_error.unsupported_listener")
+        }
+    }
+}
+
 struct BoolFlag: Identifiable {
     let id = UUID()
     let keyPath: WritableKeyPath<NetworkProfile, Bool>
@@ -72,6 +89,7 @@ nonisolated struct NetworkProfile: Identifiable, Equatable {
         var destAddr: String = ""
         var destPort: Int = 0
         var proto: String = "tcp"
+        var comment: String = ""
     }
 
     struct CIDR: Codable, Hashable, Identifiable {
@@ -410,7 +428,8 @@ nonisolated struct NetworkProfile: Identifiable, Equatable {
                     bindPort: bindPort,
                     destAddr: dest.host,
                     destPort: destPort,
-                    proto: item.proto
+                    proto: item.proto,
+                    comment: item.comment ?? ""
                 )
             }
         }
@@ -645,8 +664,36 @@ nonisolated struct NetworkProfile: Identifiable, Equatable {
         try prepareVPNPortalKeys()
     }
 
+    static func isDerpURL(_ raw: String) -> Bool {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .hasPrefix("derp://")
+    }
+
+    var hasDerpPeer: Bool {
+        peerConfigs.contains { Self.isDerpURL($0.uri) }
+    }
+
+    var hasDerpListener: Bool {
+        listenerURLs.contains { Self.isDerpURL($0.text) }
+    }
+
+    func validateDerpConfig() throws {
+        if hasDerpListener {
+            throw DerpConfigError.unsupportedListener
+        }
+        guard hasDerpPeer else { return }
+        if useCredential {
+            throw DerpConfigError.unsupportedWithCredential
+        }
+        if !enableSecureMode {
+            throw DerpConfigError.requiresSecureMode
+        }
+    }
+
     mutating func validateForConnection() throws {
         try prepareForUse()
+        try validateDerpConfig()
         try prepareSecureModeKeys(requireCredentialSecret: true)
     }
 
