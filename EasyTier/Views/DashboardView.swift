@@ -717,17 +717,36 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
                 .sheet(item: manageSheetMigrationNoticeBinding) { notice in
                     ConfigMigrationSheet(notice: notice)
                 }
-                .alert(item: $errorMessage) { msg in
-                    dashboardLogger.error("received error: \(String(describing: msg))")
-                    return Alert(title: Text("common.error"), message: Text(msg.text))
+                .alert(
+                    "common.error",
+                    isPresented: Binding(
+                        get: { errorMessage != nil },
+                        set: { if !$0 { errorMessage = nil } }
+                    ),
+                    presenting: errorMessage
+                ) { _ in
+                } message: { msg in
+                    Text(msg.text)
                 }
         }
         .sheet(item: rootMigrationNoticeBinding) { notice in
             ConfigMigrationSheet(notice: notice)
         }
-        .alert(item: $errorMessage) { msg in
-            dashboardLogger.error("received error: \(String(describing: msg))")
-            return Alert(title: Text("common.error"), message: Text(msg.text))
+        .alert(
+            "common.error",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            ),
+            presenting: errorMessage
+        ) { _ in
+        } message: { msg in
+            Text(msg.text)
+        }
+        .onChange(of: errorMessage) { msg in
+            if let msg {
+                dashboardLogger.error("received error: \(String(describing: msg))")
+            }
         }
         .alert("icloud_conflict_title", isPresented: $showConflictAlert) {
             Button("icloud_conflict_use_local") {

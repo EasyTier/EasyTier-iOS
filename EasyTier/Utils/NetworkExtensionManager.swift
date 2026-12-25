@@ -33,6 +33,8 @@ protocol NetworkExtensionManagerProtocol: ObservableObject {
     func setAlwaysOnEnabled(_ enabled: Bool) async throws
     @MainActor
     func setCoreVersion(_ version: EasyTierCoreVersion, preserveAlwaysOn: Bool) async throws
+    @MainActor
+    func resetNetworkExtensions() async throws
 }
 
 extension NetworkExtensionManagerProtocol {
@@ -57,6 +59,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         case clearFailed(String)
         case exportFailed(String)
         case coreSwitchWhileActive
+        case resetWhileActive
 
         var errorDescription: String? {
             switch self {
@@ -70,6 +73,8 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
                 return message
             case .coreSwitchWhileActive:
                 return "disconnect before switching core version"
+            case .resetWhileActive:
+                return "disconnect before resetting network extension"
             }
         }
     }
@@ -77,6 +82,8 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
     private var manager: NETunnelProviderManager?
     private var connection: NEVPNConnection?
     private var observer: Any?
+    private var isMutatingPreferences = false
+    private var stateGeneration: UInt64 = 0
 
     @Published var status: NEVPNStatus
     @Published var connectedDate: Date?
@@ -165,14 +172,36 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         }
     }
 
+    @MainActor
     func load() async throws {
+        guard !isMutatingPreferences else {
+            Self.logger.info("load() skipped: configuration update in progress")
+            return
+        }
+        try await loadPreferences(expectedGeneration: stateGeneration)
+    }
+
+    @MainActor
+    private func loadPreferences(expectedGeneration: UInt64? = nil) async throws {
         Self.logger.info("load()")
         do {
             let managers = try await NETunnelProviderManager.loadAllFromPreferencesSafely()
+            if let expectedGeneration, expectedGeneration != stateGeneration {
+                Self.logger.info("load() discarded stale snapshot")
+                return
+            }
             let (keptManagers, duplicateManagers) = deduplicateTunnelManagers(managers)
             for m in duplicateManagers {
+                if let expectedGeneration, expectedGeneration != stateGeneration {
+                    Self.logger.info("load() stopped duplicate cleanup due to newer mutation")
+                    return
+                }
                 try? await m.removeFromPreferencesSafely()
                 Self.logger.info("load() removed duplicate or unknown profile")
+            }
+            if let expectedGeneration, expectedGeneration != stateGeneration {
+                Self.logger.info("load() discarded stale result after cleanup")
+                return
             }
 
             let defaults = UserDefaults(suiteName: APP_GROUP_ID)
@@ -196,6 +225,10 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
             setManager(manager: resolved)
             isLoading = false
         } catch {
+            if let expectedGeneration, expectedGeneration != stateGeneration {
+                Self.logger.info("load() ignored stale error")
+                return
+            }
             Self.logger.error("load() failed: \(String(describing: error))")
             reset()
             throw error
@@ -272,6 +305,7 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         }
     }
     
+    @MainActor
     func connect() async throws {
         guard ![.connecting, .connected, .disconnecting, .reasserting].contains(status) else {
             Self.logger.warning("connect() failed: in \(String(describing: self.status)) status")
@@ -281,9 +315,18 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
             Self.logger.warning("connect() failed: not loaded")
             return
         }
+        guard !isMutatingPreferences else {
+            Self.logger.warning("connect() failed: configuration update in progress")
+            throw NEManagerError.providerUnavailable
+        }
+        isMutatingPreferences = true
+        stateGeneration &+= 1
+        defer {
+            isMutatingPreferences = false
+        }
         if status == .invalid {
             _ = try await NetworkExtensionManager.install(for: coreVersion)
-            try await load()
+            try await loadPreferences()
         }
         guard let manager else {
             Self.logger.error("connect() failed: manager is nil")
@@ -500,13 +543,21 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
 
     @MainActor
     func setAlwaysOnEnabled(_ enabled: Bool) async throws {
+        guard !isMutatingPreferences else {
+            throw NEManagerError.providerUnavailable
+        }
+        isMutatingPreferences = true
+        stateGeneration &+= 1
+        defer {
+            isMutatingPreferences = false
+        }
         if status == .invalid || manager == nil {
             guard enabled else {
                 isAlwaysOnEnabled = false
                 return
             }
             _ = try await NetworkExtensionManager.install(for: coreVersion)
-            try await load()
+            try await loadPreferences()
         }
         guard let manager else {
             throw NEManagerError.providerUnavailable
@@ -526,8 +577,16 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
 
     @MainActor
     func setCoreVersion(_ version: EasyTierCoreVersion, preserveAlwaysOn: Bool = true) async throws {
+        guard !isMutatingPreferences else {
+            throw NEManagerError.providerUnavailable
+        }
         guard [.disconnected, .invalid].contains(status) else {
             throw NEManagerError.coreSwitchWhileActive
+        }
+        isMutatingPreferences = true
+        stateGeneration &+= 1
+        defer {
+            isMutatingPreferences = false
         }
         let managers = try await NETunnelProviderManager.loadAllFromPreferencesSafely()
         let shouldEnableAlwaysOn = preserveAlwaysOn && managers.contains { $0.isOnDemandEnabled }
@@ -562,7 +621,73 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         defaults?.set(version.rawValue, forKey: EasyTierCoreVersion.storageKey)
         defaults?.synchronize()
         coreVersion = version
-        try await load()
+        try await loadPreferences()
+        syncWidgetState()
+    }
+
+    @MainActor
+    private func refreshStateWithoutCleanup(from managers: [NETunnelProviderManager]) {
+        let resolved = resolveTunnelManager(from: managers, preferredVersion: coreVersion)
+        if let resolved,
+           ![.disconnected, .invalid].contains(resolved.connection.status),
+           let activeVersion = EasyTierCoreVersion(providerBundleIdentifier: providerBundleIdentifier(of: resolved)),
+           activeVersion != coreVersion {
+            let defaults = UserDefaults(suiteName: APP_GROUP_ID)
+            defaults?.set(activeVersion.rawValue, forKey: EasyTierCoreVersion.storageKey)
+            defaults?.synchronize()
+            coreVersion = activeVersion
+        }
+        setManager(manager: resolved)
+        isLoading = false
+        syncWidgetState()
+    }
+
+    @MainActor
+    func resetNetworkExtensions() async throws {
+        guard !isLoading, !isMutatingPreferences else {
+            throw NEManagerError.providerUnavailable
+        }
+        guard [.disconnected, .invalid].contains(status) else {
+            throw NEManagerError.resetWhileActive
+        }
+        isMutatingPreferences = true
+        stateGeneration &+= 1
+        defer {
+            isMutatingPreferences = false
+        }
+        Self.logger.info("resetNetworkExtensions()")
+        let managers = try await NETunnelProviderManager.loadAllFromPreferencesSafely()
+        guard managers.allSatisfy({ [.disconnected, .invalid].contains($0.connection.status) }) else {
+            refreshStateWithoutCleanup(from: managers)
+            throw NEManagerError.resetWhileActive
+        }
+        var firstError: Error?
+        for m in managers {
+            guard [.disconnected, .invalid].contains(m.connection.status) else {
+                if firstError == nil {
+                    firstError = NEManagerError.resetWhileActive
+                }
+                continue
+            }
+            do {
+                try await m.removeFromPreferencesSafely()
+            } catch {
+                Self.logger.error("resetNetworkExtensions() failed to remove profile: \(String(describing: error))")
+                if firstError == nil {
+                    firstError = error
+                }
+            }
+        }
+        if let firstError {
+            if let remainingManagers = try? await NETunnelProviderManager.loadAllFromPreferencesSafely() {
+                refreshStateWithoutCleanup(from: remainingManagers)
+            } else {
+                reset()
+                syncWidgetState()
+            }
+            throw firstError
+        }
+        reset()
         syncWidgetState()
     }
 }
@@ -628,6 +753,13 @@ class MockNEManager: NetworkExtensionManagerProtocol {
         if !preserveAlwaysOn {
             isAlwaysOnEnabled = false
         }
+    }
+
+    @MainActor
+    func resetNetworkExtensions() async throws {
+        status = .invalid
+        connectedDate = nil
+        isAlwaysOnEnabled = false
     }
     
     static var dummyRunningInfo: NetworkStatus {

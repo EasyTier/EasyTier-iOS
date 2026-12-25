@@ -43,8 +43,16 @@ struct NetworkEditView: View {
             } message: {
                 Text("derp_map.help")
             }
-            .alert(item: $derpMapErrorMessage) { msg in
-                Alert(title: Text("common.error"), message: Text(msg.text))
+            .alert(
+                "common.error",
+                isPresented: Binding(
+                    get: { derpMapErrorMessage != nil },
+                    set: { if !$0 { derpMapErrorMessage = nil } }
+                ),
+                presenting: derpMapErrorMessage
+            ) { _ in
+            } message: { msg in
+                Text(msg.text)
             }
             .onDisappear {
                 derpMapImportTask?.cancel()

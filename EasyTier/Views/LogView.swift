@@ -102,11 +102,27 @@ struct LogView<Manager: NetworkExtensionManagerProtocol>: View {
                 break
             }
         }
-        .alert(item: $tailer.errorMessage) { msg in
-            Alert(title: Text("common.error"), message: Text(msg.text))
+        .alert(
+            "common.error",
+            isPresented: Binding(
+                get: { tailer.errorMessage != nil },
+                set: { if !$0 { tailer.errorMessage = nil } }
+            ),
+            presenting: tailer.errorMessage
+        ) { _ in
+        } message: { msg in
+            Text(msg.text)
         }
-        .alert(item: $exportErrorMessage) { msg in
-            Alert(title: Text("common.error"), message: Text(msg.text))
+        .alert(
+            "common.error",
+            isPresented: Binding(
+                get: { exportErrorMessage != nil },
+                set: { if !$0 { exportErrorMessage = nil } }
+            ),
+            presenting: exportErrorMessage
+        ) { _ in
+        } message: { msg in
+            Text(msg.text)
         }
 #if os(iOS)
         .sheet(isPresented: $isExportPresented) {

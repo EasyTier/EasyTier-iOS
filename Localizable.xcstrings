@@ -23067,6 +23067,180 @@
         }
       }
     },
+    "reset_network_extension" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network Extension zurücksetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Network Extension"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer Network Extension"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser Network Extension"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network Extension をリセット"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network Extension 재설정"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить Network Extension"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置 Network Extension"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重設 Network Extension"
+          }
+        }
+      }
+    },
+    "reset_network_extension_confirm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle VPN-Konfigurationen dieser App werden aus dem System entfernt und „Immer aktiv“ wird deaktiviert. Deine Netzwerkprofile und übrigen App-Einstellungen bleiben erhalten, und beim nächsten Verbinden musst du die VPN-Konfiguration erneut erlauben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All VPN configurations created by this app will be removed from the system and Always On will be turned off. Your network profiles and other app settings will be kept, and you will need to allow the VPN configuration again on the next connection."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminarán del sistema todas las configuraciones VPN creadas por esta app y se desactivará «Siempre activo». Tus perfiles de red y demás ajustes de la app se conservarán, y tendrás que volver a permitir la configuración VPN en la próxima conexión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les configurations VPN créées par cette app seront supprimées du système et l’option « Toujours activé » sera désactivée. Vos profils réseau et autres réglages de l’app seront conservés, et vous devrez à nouveau autoriser la configuration VPN lors de la prochaine connexion."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアプリによって作成されたすべての VPN 構成がシステムから削除され、常時オンは無効になります。ネットワークプロファイルやその他のアプリ設定は保持され、次回の接続時に VPN 構成を再度許可する必要があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 앱이 생성한 모든 VPN 구성이 시스템에서 삭제되며 항상 켜기가 비활성화됩니다. 네트워크 프로필과 기타 앱 설정은 유지되며, 다음 연결 시 VPN 구성을 다시 허용해야 합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все конфигурации VPN, созданные этим приложением, будут удалены из системы, а функция «Всегда включено» будет отключена. Ваши сетевые профили и остальные настройки приложения сохранятся, но при следующем подключении потребуется снова разрешить конфигурацию VPN."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将从系统中删除此应用创建的所有 VPN 配置，并关闭“始终开启”。你的网络配置文件及其他应用设置会保留，下次连接时需要重新授权添加 VPN 配置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將從系統中刪除此 App 建立的所有 VPN 設定，並關閉「永遠開啟」。你的網路設定檔與其他 App 設定會保留，下次連線時需要重新授權加入 VPN 設定。"
+          }
+        }
+      }
+    },
+    "reset_network_extension_failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network Extension konnte nicht zurückgesetzt werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to reset Network Extension"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo restablecer Network Extension"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échec de la réinitialisation de Network Extension"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network Extension のリセットに失敗しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network Extension 재설정에 실패했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сбросить Network Extension"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置 Network Extension 失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重設 Network Extension 失敗"
+          }
+        }
+      }
+    },
     "reset_to_default" : {
       "localizations" : {
         "de" : {

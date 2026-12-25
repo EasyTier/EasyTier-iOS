@@ -38,10 +38,12 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
     @State private var isExporting = false
     @State private var isAlwaysOnUpdating = false
     @State private var isCoreVersionUpdating = false
+    @State private var isResettingNE = false
     @State private var isProfileStorageUpdating = false
     @State private var pendingProfileStorageTransition: PendingProfileStorageTransition?
     @State private var profileMigrationConflict: ProfileStore.ProfileMigrationConflict?
-    @State private var showResetAlert: Bool = false
+    @State private var showResetNEAlert = false
+    @State private var showResetDefaultAlert = false
     
     init(manager: Manager, selectedSession: SelectedProfileSession) {
         _manager = ObservedObject(wrappedValue: manager)
@@ -94,56 +96,73 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
             .formStyle(.grouped)
 #endif
         }
-        .alert(item: $settingsErrorMessage) { msg in
-            Alert(title: Text("common.error"), message: Text(msg.text))
+        .alert(
+            "common.error",
+            isPresented: Binding(
+                get: { settingsErrorMessage != nil },
+                set: { if !$0 { settingsErrorMessage = nil } }
+            ),
+            presenting: settingsErrorMessage
+        ) { _ in
+        } message: { msg in
+            Text(msg.text)
         }
-        .alert(isPresented: $showResetAlert) {
-            Alert(
-                title: Text("reset_to_default"),
-                message: Text("reset_to_default_confirm"),
-                primaryButton: .destructive(Text("reset")) {
-                    let currentProfileStorage = profilesUseICloud
-                    UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
-                    // Storage changes require the migration transaction above;
-                    // resetting unrelated settings must not switch backends.
-                    UserDefaults.standard.set(currentProfileStorage, forKey: "profilesUseICloud")
-                    UserDefaults.standard.synchronize()
-                    let currentCoreVersion = manager.coreVersion
-                    if let sharedDefaults {
-                        sharedDefaults.removePersistentDomain(forName: APP_GROUP_ID)
-                        sharedDefaults.set(currentCoreVersion.rawValue, forKey: EasyTierCoreVersion.storageKey)
-                        sharedDefaults.synchronize()
-                    }
-                    isCoreVersionUpdating = true
-                    Task {
-                        do {
-                            try await manager.setCoreVersion(.defaultVersion, preserveAlwaysOn: false)
-                        } catch {
-                            await MainActor.run {
-                                settingsErrorMessage = .init(String(localized: "core_version_switch_failed"))
-                            }
-                        }
-                        await MainActor.run {
-                            isCoreVersionUpdating = false
-                        }
-                    }
-                },
-                secondaryButton: .cancel(),
-            )
+        .alert("reset_network_extension", isPresented: $showResetNEAlert) {
+            Button("reset", role: .destructive) {
+                resetNetworkExtensions()
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("reset_network_extension_confirm")
         }
-        .alert(item: $profileMigrationConflict) { conflict in
-            Alert(
-                title: Text("profile_storage_conflict_title"),
-                message: Text(
-                    "\(conflict.fileName)\n\n\(String(localized: "profile_storage_conflict_message"))"
-                ),
-                primaryButton: .destructive(Text("profile_storage_conflict_overwrite")) {
-                    resolveProfileMigrationConflict(overwrite: true)
-                },
-                secondaryButton: .default(Text("profile_storage_conflict_keep")) {
-                    resolveProfileMigrationConflict(overwrite: false)
+        .alert("reset_to_default", isPresented: $showResetDefaultAlert) {
+            Button("reset", role: .destructive) {
+                let currentProfileStorage = profilesUseICloud
+                UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
+                // Storage changes require the migration transaction above;
+                // resetting unrelated settings must not switch backends.
+                UserDefaults.standard.set(currentProfileStorage, forKey: "profilesUseICloud")
+                UserDefaults.standard.synchronize()
+                let currentCoreVersion = manager.coreVersion
+                if let sharedDefaults {
+                    sharedDefaults.removePersistentDomain(forName: APP_GROUP_ID)
+                    sharedDefaults.set(currentCoreVersion.rawValue, forKey: EasyTierCoreVersion.storageKey)
+                    sharedDefaults.synchronize()
                 }
-            )
+                isCoreVersionUpdating = true
+                Task {
+                    do {
+                        try await manager.setCoreVersion(.defaultVersion, preserveAlwaysOn: false)
+                    } catch {
+                        await MainActor.run {
+                            settingsErrorMessage = .init(String(localized: "core_version_switch_failed"))
+                        }
+                    }
+                    await MainActor.run {
+                        isCoreVersionUpdating = false
+                    }
+                }
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("reset_to_default_confirm")
+        }
+        .alert(
+            "profile_storage_conflict_title",
+            isPresented: Binding(
+                get: { profileMigrationConflict != nil },
+                set: { if !$0 { profileMigrationConflict = nil } }
+            ),
+            presenting: profileMigrationConflict
+        ) { _ in
+            Button("profile_storage_conflict_overwrite", role: .destructive) {
+                resolveProfileMigrationConflict(overwrite: true)
+            }
+            Button("profile_storage_conflict_keep", role: .cancel) {
+                resolveProfileMigrationConflict(overwrite: false)
+            }
+        } message: { conflict in
+            Text("\(conflict.fileName)\n\n\(String(localized: "profile_storage_conflict_message"))")
         }
 #if os(iOS)
         .sheet(isPresented: $isExportPresented) {
@@ -199,13 +218,13 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                 Toggle("save_to_icloud", isOn: profilesUseICloudBinding)
                     .disabled(isProfileStorageUpdating)
                 Toggle("always_on", isOn: alwaysOnBinding)
-                    .disabled(manager.isLoading || isAlwaysOnUpdating || isCoreVersionUpdating)
+                    .disabled(manager.isLoading || isAlwaysOnUpdating || isCoreVersionUpdating || isResettingNE)
                 Picker("core_version", selection: coreVersionBinding) {
                     ForEach(EasyTierCoreVersion.allCases) { version in
                         Text(coreVersionLabel(for: version)).tag(version)
                     }
                 }
-                .disabled(manager.isLoading || isCoreVersionUpdating || isAlwaysOnUpdating || !isTunnelInactive)
+                .disabled(manager.isLoading || isCoreVersionUpdating || isAlwaysOnUpdating || isResettingNE || !isTunnelInactive)
             }
 
             Section {
@@ -286,14 +305,25 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
             }
             .disabled(!isTunnelInactive)
             
-            Button("reset_to_default", role: .destructive) {
-                showResetAlert = true
-            }
-            .disabled(!isTunnelInactive || isCoreVersionUpdating || isAlwaysOnUpdating)
+            Section {
+                Button("reset_network_extension", role: .destructive) {
+                    showResetNEAlert = true
+                }
+                .disabled(manager.isLoading || !isTunnelInactive || isCoreVersionUpdating || isAlwaysOnUpdating || isResettingNE)
 #if os(macOS)
-            .buttonStyle(.borderless)
-            .tint(.red)
+                .buttonStyle(.borderless)
+                .tint(.red)
 #endif
+
+                Button("reset_to_default", role: .destructive) {
+                    showResetDefaultAlert = true
+                }
+                .disabled(manager.isLoading || !isTunnelInactive || isCoreVersionUpdating || isAlwaysOnUpdating || isResettingNE)
+#if os(macOS)
+                .buttonStyle(.borderless)
+                .tint(.red)
+#endif
+            }
 
             Section {
                 LabeledContent("current_language") {
@@ -623,7 +653,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
     }
 
     private func updateAlwaysOn(_ enabled: Bool) {
-        guard enabled != manager.isAlwaysOnEnabled, !isAlwaysOnUpdating, !isCoreVersionUpdating else { return }
+        guard enabled != manager.isAlwaysOnEnabled, !isAlwaysOnUpdating, !isCoreVersionUpdating, !isResettingNE else { return }
         isAlwaysOnUpdating = true
         Task {
             do {
@@ -658,7 +688,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
     }
 
     private func updateCoreVersion(_ version: EasyTierCoreVersion) {
-        guard version != manager.coreVersion, !isCoreVersionUpdating, !isAlwaysOnUpdating else { return }
+        guard version != manager.coreVersion, !isCoreVersionUpdating, !isAlwaysOnUpdating, !isResettingNE else { return }
         isCoreVersionUpdating = true
         Task {
             do {
@@ -670,6 +700,23 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
             }
             await MainActor.run {
                 isCoreVersionUpdating = false
+            }
+        }
+    }
+
+    private func resetNetworkExtensions() {
+        guard !isResettingNE, !isCoreVersionUpdating, !isAlwaysOnUpdating else { return }
+        isResettingNE = true
+        Task {
+            do {
+                try await manager.resetNetworkExtensions()
+            } catch {
+                await MainActor.run {
+                    settingsErrorMessage = .init(String(localized: "reset_network_extension_failed"))
+                }
+            }
+            await MainActor.run {
+                isResettingNE = false
             }
         }
     }
