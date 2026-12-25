@@ -8,6 +8,10 @@ import EasyTierShared
 struct NetworkProfile {
     var name = ""
     var isCredentialIncomplete = false
+    var hasDerpValidationError = false
+    var isConnectionConfigurationIncomplete: Bool {
+        isCredentialIncomplete || hasDerpValidationError
+    }
     var prepareError: Error? = nil
     mutating func prepareForUse() throws {
         if let prepareError {
@@ -56,6 +60,7 @@ enum ProfileStore {
 enum NetworkExtensionManager {
     enum ValidationError: Error {
         case missingCredentialSecret
+        case invalidDerpConfig
     }
 
     static var savedOptions = EasyTierOptions()
@@ -63,6 +68,9 @@ enum NetworkExtensionManager {
     static func generateOptions(_ profile: inout NetworkProfile) throws -> EasyTierOptions {
         if profile.isCredentialIncomplete {
             throw ValidationError.missingCredentialSecret
+        }
+        if profile.hasDerpValidationError {
+            throw ValidationError.invalidDerpConfig
         }
         var options = EasyTierOptions()
         options.config = profile.name
@@ -664,6 +672,18 @@ private enum ProfileSelectionTests {
         incompleteSave.selectedSession.session?.onSave = { incompleteSavedDoc = true }
         let incompleteSavedResult = await incompleteSave.saveProfile(saveOptions: true)
         precondition(incompleteSavedResult && incompleteSavedDoc)
+        precondition(!NetworkExtensionManager.hasSavedOptions)
+
+        // Saving a DERP draft that fails connection validation (e.g. secure mode off) must also
+        // save cleanly without surfacing an error alert, while clearing saved VPN options.
+        NetworkExtensionManager.hasSavedOptions = true
+        let derpDraftSave = DashboardView("derp-draft")
+        derpDraftSave.currentProfile.hasDerpValidationError = true
+        var derpDraftSavedDoc = false
+        derpDraftSave.selectedSession.session?.onSave = { derpDraftSavedDoc = true }
+        let derpDraftSavedResult = await derpDraftSave.saveProfile(saveOptions: true)
+        precondition(derpDraftSavedResult && derpDraftSavedDoc)
+        precondition(derpDraftSave.errorMessage == nil)
         precondition(!NetworkExtensionManager.hasSavedOptions)
 
         // A stale incomplete draft save must not clear another profile's Shortcut VPNConfig.

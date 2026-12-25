@@ -724,6 +724,8 @@ private enum ConfigModelTests {
         disabledSecure.peerConfigs = [.init(uri: "derp://relay.example.com:443")]
         disabledSecure.enableSecureMode = false
         precondition(disabledSecure.hasDerpPeer)
+        precondition(disabledSecure.hasDerpValidationError)
+        precondition(disabledSecure.isConnectionConfigurationIncomplete)
         try disabledSecure.prepareForUse()
 
         var threwRequiresSecure = false
@@ -736,6 +738,8 @@ private enum ConfigModelTests {
 
         // Enabling secure mode allows connecting with DERP peer.
         disabledSecure.enableSecureMode = true
+        precondition(!disabledSecure.hasDerpValidationError)
+        precondition(!disabledSecure.isConnectionConfigurationIncomplete)
         try disabledSecure.validateForConnection()
 
         // Credential mode with DERP peer is rejected.

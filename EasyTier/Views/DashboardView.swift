@@ -582,7 +582,7 @@ struct DashboardView<Manager: NetworkExtensionManagerProtocol>: View {
                         .adaptiveToolbarLabelStyle(padding: 10)
                     }
                     .disabled(
-                        (connectionMode == .local && (!hasSelectedProfile || currentProfile.isCredentialIncomplete) && !isConnected)
+                        (connectionMode == .local && (!hasSelectedProfile || currentProfile.isConnectionConfigurationIncomplete) && !isConnected)
                             || (connectionMode == .web && webServer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isConnected)
                             || manager.isLoading
                             || isPending

@@ -691,6 +691,19 @@ nonisolated struct NetworkProfile: Identifiable, Equatable {
         }
     }
 
+    var hasDerpValidationError: Bool {
+        do {
+            try validateDerpConfig()
+            return false
+        } catch {
+            return true
+        }
+    }
+
+    var isConnectionConfigurationIncomplete: Bool {
+        isCredentialIncomplete || hasDerpValidationError
+    }
+
     mutating func validateForConnection() throws {
         try prepareForUse()
         try validateDerpConfig()
