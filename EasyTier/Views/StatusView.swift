@@ -212,18 +212,21 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
             }
             .buttonStyle(.plain)
             
-            HStack(spacing: 42) {
+            HStack(spacing: 20) {
                 TrafficItem(
                     trafficType: .Rx,
-                    bytesPerSecond: trafficTracker.currentRate.rxBytesPerSecond
+                    bytesPerSecond: trafficTracker.currentRate.rxBytesPerSecond,
+                    valueLeadingPadding: 4
                 )
                 TrafficItem(
                     trafficType: .Tx,
-                    bytesPerSecond: trafficTracker.currentRate.txBytesPerSecond
+                    bytesPerSecond: trafficTracker.currentRate.txBytesPerSecond,
+                    valueLeadingPadding: 4
                 )
             }
+            .padding(.horizontal, 4)
 
-            HStack(spacing: 42) {
+            HStack(spacing: 20) {
                 Button {
                     showIPInfo = true
                 } label: {
@@ -246,6 +249,7 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
                 }
                 .buttonStyle(.plain)
             }
+            .padding(.horizontal, 4)
         }
     }
     
@@ -558,6 +562,7 @@ struct SelectedPeerRoute: Identifiable {
 struct TrafficItem: View {
     let trafficType: TrafficType
     let bytesPerSecond: Double
+    var valueLeadingPadding: CGFloat = 0
 
     enum TrafficType {
         case Tx
@@ -630,6 +635,7 @@ struct TrafficItem: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+            .padding(.leading, valueLeadingPadding)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -642,25 +648,16 @@ struct StatItem: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if #available(iOS 26.0, macOS 26.0, *) {
-                Label(label, systemImage: icon)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .labelIconToTitleSpacing(2)
-            } else {
-                HStack(spacing: 4) {
-                    Image(systemName: icon)
-                        .font(.caption)
-                    Text(label)
-                        .font(.caption)
-                }
-                .padding(.leading, 4)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                Text(label)
             }
+            .font(.caption)
+            .foregroundStyle(.secondary)
             Text(value)
                 .font(.subheadline)
                 .fontWeight(.medium)
-                .padding(.horizontal, 8)
+                .padding(.leading, 4)
         }
         .contentShape(Rectangle())
         .frame(maxWidth: .infinity, alignment: .leading)
