@@ -16,7 +16,7 @@ protocol NetworkExtensionManagerProtocol: ObservableObject {
     var status: NEVPNStatus { get }
     var connectedDate: Date? { get }
     var isLoading: Bool { get }
-    var isAlwaysOnEnabled: Bool { get set }
+    var isAlwaysOnEnabled: Bool { get }
     var coreVersion: EasyTierCoreVersion { get }
     
     func load() async throws
@@ -32,7 +32,14 @@ protocol NetworkExtensionManagerProtocol: ObservableObject {
     @MainActor
     func setAlwaysOnEnabled(_ enabled: Bool) async throws
     @MainActor
-    func setCoreVersion(_ version: EasyTierCoreVersion) async throws
+    func setCoreVersion(_ version: EasyTierCoreVersion, preserveAlwaysOn: Bool) async throws
+}
+
+extension NetworkExtensionManagerProtocol {
+    @MainActor
+    func setCoreVersion(_ version: EasyTierCoreVersion) async throws {
+        try await setCoreVersion(version, preserveAlwaysOn: true)
+    }
 }
 
 class NetworkExtensionManager: NetworkExtensionManagerProtocol {
@@ -163,10 +170,6 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         do {
             let managers = try await NETunnelProviderManager.loadAllFromPreferencesSafely()
             let (keptManagers, duplicateManagers) = deduplicateTunnelManagers(managers)
-            let deprecatedPreviewHadAlwaysOn = duplicateManagers.contains {
-                providerBundleIdentifier(of: $0) == EasyTierCoreVersion.deprecatedPreviewProviderBundleIdentifier
-                    && $0.isOnDemandEnabled
-            }
             for m in duplicateManagers {
                 try? await m.removeFromPreferencesSafely()
                 Self.logger.info("load() removed duplicate or unknown profile")
@@ -180,19 +183,6 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
                 defaults?.synchronize()
             }
             let resolved = resolveTunnelManager(from: keptManagers, preferredVersion: preferredVersion)
-            if deprecatedPreviewHadAlwaysOn,
-               preferredVersion == .stable,
-               let resolved,
-               providerBundleIdentifier(of: resolved) == EasyTierCoreVersion.stable.providerBundleIdentifier,
-               !resolved.isOnDemandEnabled {
-                resolved.isEnabled = true
-                let rule = NEOnDemandRuleConnect()
-                rule.interfaceTypeMatch = .any
-                resolved.onDemandRules = [rule]
-                resolved.isOnDemandEnabled = true
-                try? await resolved.saveToPreferencesSafely()
-                Self.logger.info("load() migrated Always-On from deprecated preview profile to stable")
-            }
             if let resolved,
                let activeVersion = EasyTierCoreVersion(providerBundleIdentifier: providerBundleIdentifier(of: resolved)),
                activeVersion != preferredVersion {
@@ -511,6 +501,10 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
     @MainActor
     func setAlwaysOnEnabled(_ enabled: Bool) async throws {
         if status == .invalid || manager == nil {
+            guard enabled else {
+                isAlwaysOnEnabled = false
+                return
+            }
             _ = try await NetworkExtensionManager.install(for: coreVersion)
             try await load()
         }
@@ -531,22 +525,37 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
     }
 
     @MainActor
-    func setCoreVersion(_ version: EasyTierCoreVersion) async throws {
+    func setCoreVersion(_ version: EasyTierCoreVersion, preserveAlwaysOn: Bool = true) async throws {
         guard [.disconnected, .invalid].contains(status) else {
             throw NEManagerError.coreSwitchWhileActive
         }
         let managers = try await NETunnelProviderManager.loadAllFromPreferencesSafely()
-        let hasTargetManager = managers.contains {
+        let shouldEnableAlwaysOn = preserveAlwaysOn && managers.contains { $0.isOnDemandEnabled }
+        var targetManager = managers.first {
             providerBundleIdentifier(of: $0) == version.providerBundleIdentifier
         }
-        if !hasTargetManager && (version != coreVersion || !managers.isEmpty) {
-            _ = try await NetworkExtensionManager.install(for: version)
+        if targetManager == nil && (version != coreVersion || !managers.isEmpty) {
+            targetManager = try await NetworkExtensionManager.install(for: version)
         }
-        for m in managers where providerBundleIdentifier(of: m) != version.providerBundleIdentifier {
-            if m.isOnDemandEnabled {
-                m.isOnDemandEnabled = false
-                m.onDemandRules = nil
-                try await m.saveToPreferencesSafely()
+        for m in managers where m !== targetManager && m.isOnDemandEnabled {
+            m.isOnDemandEnabled = false
+            m.onDemandRules = nil
+            try await m.saveToPreferencesSafely()
+        }
+        if let targetManager {
+            if shouldEnableAlwaysOn {
+                if !targetManager.isOnDemandEnabled || (targetManager.onDemandRules?.isEmpty ?? true) {
+                    targetManager.isEnabled = true
+                    let rule = NEOnDemandRuleConnect()
+                    rule.interfaceTypeMatch = .any
+                    targetManager.onDemandRules = [rule]
+                    targetManager.isOnDemandEnabled = true
+                    try await targetManager.saveToPreferencesSafely()
+                }
+            } else if targetManager.isOnDemandEnabled {
+                targetManager.isOnDemandEnabled = false
+                targetManager.onDemandRules = nil
+                try await targetManager.saveToPreferencesSafely()
             }
         }
         let defaults = UserDefaults(suiteName: APP_GROUP_ID)
@@ -614,8 +623,11 @@ class MockNEManager: NetworkExtensionManagerProtocol {
     }
 
     @MainActor
-    func setCoreVersion(_ version: EasyTierCoreVersion) async throws {
+    func setCoreVersion(_ version: EasyTierCoreVersion, preserveAlwaysOn: Bool = true) async throws {
         coreVersion = version
+        if !preserveAlwaysOn {
+            isAlwaysOnEnabled = false
+        }
     }
     
     static var dummyRunningInfo: NetworkStatus {

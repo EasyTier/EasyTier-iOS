@@ -114,13 +114,17 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
                         sharedDefaults.set(currentCoreVersion.rawValue, forKey: EasyTierCoreVersion.storageKey)
                         sharedDefaults.synchronize()
                     }
+                    isCoreVersionUpdating = true
                     Task {
                         do {
-                            try await manager.setCoreVersion(.defaultVersion)
+                            try await manager.setCoreVersion(.defaultVersion, preserveAlwaysOn: false)
                         } catch {
                             await MainActor.run {
                                 settingsErrorMessage = .init(String(localized: "core_version_switch_failed"))
                             }
+                        }
+                        await MainActor.run {
+                            isCoreVersionUpdating = false
                         }
                     }
                 },
@@ -194,17 +198,14 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
 #endif
                 Toggle("save_to_icloud", isOn: profilesUseICloudBinding)
                     .disabled(isProfileStorageUpdating)
-                Toggle("always_on", isOn: $manager.isAlwaysOnEnabled)
-                    .disabled(manager.isLoading || isAlwaysOnUpdating)
-                    .onChange(of: manager.isAlwaysOnEnabled) { newValue in
-                        updateAlwaysOn(newValue)
-                    }
+                Toggle("always_on", isOn: alwaysOnBinding)
+                    .disabled(manager.isLoading || isAlwaysOnUpdating || isCoreVersionUpdating)
                 Picker("core_version", selection: coreVersionBinding) {
                     ForEach(EasyTierCoreVersion.allCases) { version in
                         Text(coreVersionLabel(for: version)).tag(version)
                     }
                 }
-                .disabled(manager.isLoading || isCoreVersionUpdating || !isTunnelInactive)
+                .disabled(manager.isLoading || isCoreVersionUpdating || isAlwaysOnUpdating || !isTunnelInactive)
             }
 
             Section {
@@ -288,7 +289,7 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
             Button("reset_to_default", role: .destructive) {
                 showResetAlert = true
             }
-            .disabled(!isTunnelInactive)
+            .disabled(!isTunnelInactive || isCoreVersionUpdating || isAlwaysOnUpdating)
 #if os(macOS)
             .buttonStyle(.borderless)
             .tint(.red)
@@ -614,15 +615,21 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
         isProfileStorageUpdating = false
     }
 
+    private var alwaysOnBinding: Binding<Bool> {
+        Binding(
+            get: { manager.isAlwaysOnEnabled },
+            set: { updateAlwaysOn($0) }
+        )
+    }
+
     private func updateAlwaysOn(_ enabled: Bool) {
-        guard !isAlwaysOnUpdating else { return }
+        guard enabled != manager.isAlwaysOnEnabled, !isAlwaysOnUpdating, !isCoreVersionUpdating else { return }
         isAlwaysOnUpdating = true
         Task {
             do {
                 try await manager.setAlwaysOnEnabled(enabled)
             } catch {
                 await MainActor.run {
-                    manager.isAlwaysOnEnabled = !enabled
                     settingsErrorMessage = .init(String(localized: "always_on_failed"))
                 }
             }
@@ -651,11 +658,11 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
     }
 
     private func updateCoreVersion(_ version: EasyTierCoreVersion) {
-        guard version != manager.coreVersion, !isCoreVersionUpdating else { return }
+        guard version != manager.coreVersion, !isCoreVersionUpdating, !isAlwaysOnUpdating else { return }
         isCoreVersionUpdating = true
         Task {
             do {
-                try await manager.setCoreVersion(version)
+                try await manager.setCoreVersion(version, preserveAlwaysOn: true)
             } catch {
                 await MainActor.run {
                     settingsErrorMessage = .init(String(localized: "core_version_switch_failed"))
