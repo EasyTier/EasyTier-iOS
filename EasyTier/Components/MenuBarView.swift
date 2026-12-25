@@ -352,7 +352,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
                       manager.status == connectionStatus, isConnected else { return }
                 let now = Date()
                 status = info
-                let instanceKey = info.map { "\(networkName)|\(TrafficRateTracker.defaultInstanceKey(for: $0))" }
+                let instanceKey = "\(networkName)|\(TrafficRateTracker.defaultInstanceKey(for: info))"
                 trafficTracker.recordSample(status: info, instanceKey: instanceKey, at: now)
             }
         }

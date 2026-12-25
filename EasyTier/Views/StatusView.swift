@@ -308,7 +308,7 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
         manager.fetchRunningInfo { info in
             let now = Date()
             status = info
-            let instanceKey = info.map { "\(networkName)|\(TrafficRateTracker.defaultInstanceKey(for: $0))" }
+            let instanceKey = "\(networkName)|\(TrafficRateTracker.defaultInstanceKey(for: info))"
             trafficTracker.recordSample(status: info, instanceKey: instanceKey, at: now)
         }
     }
