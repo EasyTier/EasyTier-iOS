@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 test_dir=$(mktemp -d /tmp/easytier-tunnel-tests.XXXXXX)
 trap 'rm -rf "$test_dir"' EXIT
-scripts/generate-core-versions.sh Core/Cargo.lock CorePreview/Cargo.lock "$test_dir/CoreVersions.generated.swift"
+scripts/generate-core-versions.sh Core/Cargo.lock CoreLegacy/Cargo.lock "$test_dir/CoreVersions.generated.swift"
 xcrun swiftc -emit-module -emit-library -module-name EasyTierShared \
   -module-cache-path "$test_dir/cache" EasyTierShared/EasyTierShared.swift "$test_dir/CoreVersions.generated.swift" \
   -o "$test_dir/libEasyTierShared.dylib"

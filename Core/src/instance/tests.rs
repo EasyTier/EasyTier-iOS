@@ -3,35 +3,35 @@ use crate::web::AppleWebHooks;
 use easytier::{common::config::ConfigFileControl, web_client::WebClientHooks};
 
 fn new_manager() -> Arc<NetworkInstanceManager> {
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     {
         Arc::new(NetworkInstanceManager::new())
     }
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     {
         Arc::new(easytier::instance::factory::native_instance_manager())
     }
 }
 
 fn instance_ids(manager: &NetworkInstanceManager) -> Vec<Uuid> {
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     {
         manager.list_network_instance_ids()
     }
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     {
         manager.instance_ids()
     }
 }
 
 fn run_instance(manager: &NetworkInstanceManager, config: TomlConfigLoader) -> Result<Uuid, String> {
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     {
         manager
             .run_network_instance(config, false, ConfigFileControl::STATIC_CONFIG)
             .map_err(|e| e.to_string())
     }
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     {
         manager
             .run_network_instance(config, ConfigFileControl::STATIC_CONFIG)
@@ -40,14 +40,14 @@ fn run_instance(manager: &NetworkInstanceManager, config: TomlConfigLoader) -> R
 }
 
 async fn delete_instances(manager: &NetworkInstanceManager, ids: Vec<Uuid>) -> Result<(), String> {
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     {
         manager
             .delete_network_instance(ids)
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     {
         manager
             .delete_network_instances(ids)
@@ -87,14 +87,14 @@ impl WebClientHooks for PausedPostRun {
 }
 
 async fn retain_instances(manager: &NetworkInstanceManager, ids: Vec<Uuid>) -> Result<(), String> {
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     {
         manager
             .retain_network_instance(ids)
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     {
         manager
             .retain_network_instances(&ids)
@@ -110,7 +110,7 @@ async fn apply_patch(
     id: &Uuid,
     patch: easytier::proto::api::config::InstanceConfigPatch,
 ) {
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     {
         use easytier::proto::api::config::PatchConfigRequest;
         manager
@@ -127,7 +127,7 @@ async fn apply_patch(
             .await
             .unwrap();
     }
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     {
         let instance = manager.instance(*id).unwrap();
         easytier_core::management::apply_config_patch(&instance, patch, None)
@@ -137,11 +137,11 @@ async fn apply_patch(
 }
 
 fn is_instance_ready(manager: &NetworkInstanceManager, id: &Uuid) -> bool {
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     {
         manager.get_instance_service(id).is_some()
     }
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     {
         manager.instance(*id).is_some_and(|v| v.is_ready())
     }
@@ -150,11 +150,11 @@ fn is_instance_ready(manager: &NetworkInstanceManager, id: &Uuid) -> bool {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rpc_overwrite_before_post_run_preserves_the_replacement() {
     use easytier::proto::api::manage::{NetworkConfig, RunNetworkInstanceRequest};
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     use easytier::proto::api::manage::WebClientService;
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     use easytier::rpc_service::instance_manage::InstanceManageRpcService;
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     use easytier::common::config::NetworkConfigExt;
 
     let hooks = hooks();
@@ -167,9 +167,9 @@ async fn rpc_overwrite_before_post_run_preserves_the_replacement() {
         entered: tokio::sync::Notify::new(),
         resume: tokio::sync::Notify::new(),
     });
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     let rpc = InstanceManageRpcService::new(hooks.manager.clone(), paused.clone());
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     let rpc = Arc::new(easytier::instance::factory::native_process_management(
         hooks.manager.clone(),
         paused.clone(),
@@ -182,13 +182,13 @@ async fn rpc_overwrite_before_post_run_preserves_the_replacement() {
     let first_rpc = rpc.clone();
     let first_request = request.clone();
     let first = tokio::spawn(async move {
-        #[cfg(not(feature = "core-preview"))]
+        #[cfg(feature = "core-legacy")]
         {
             first_rpc
                 .run_network_instance(Default::default(), first_request)
                 .await
         }
-        #[cfg(feature = "core-preview")]
+        #[cfg(not(feature = "core-legacy"))]
         {
             let cfg = first_request.config.unwrap().gen_config().unwrap();
             first_rpc
@@ -205,18 +205,18 @@ async fn rpc_overwrite_before_post_run_preserves_the_replacement() {
     let mut replacement_request = request;
     replacement_request.config.as_mut().unwrap().virtual_ipv4 = Some("10.42.0.2".into());
     let replacement = tokio::spawn(async move {
-        #[cfg(not(feature = "core-preview"))]
+        #[cfg(feature = "core-legacy")]
         {
             rpc.run_network_instance(Default::default(), replacement_request)
                 .await
         }
-        #[cfg(feature = "core-preview")]
+        #[cfg(not(feature = "core-legacy"))]
         {
             let cfg = replacement_request.config.unwrap().gen_config().unwrap();
             rpc.run_network_instance(cfg, Some(id), true, None).await
         }
     });
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     {
         tokio::time::timeout(Duration::from_secs(5), async {
             while hooks.status().unwrap().generation == old_generation {
@@ -251,7 +251,7 @@ async fn rpc_overwrite_before_post_run_preserves_the_replacement() {
         first.await.unwrap().unwrap();
         replacement.await.unwrap().unwrap();
     }
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     {
         assert!(!replacement.is_finished());
         paused.resume.notify_one();
@@ -1097,12 +1097,16 @@ async fn retain_without_a_closed_event_channel_uses_lifecycle_fallback() {
     let mut monitor = Box::pin(hooks.clone().monitor());
     poll_pending(monitor.as_mut()).await;
     retain_instances(&hooks.manager, vec![]).await.unwrap();
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     {
         tokio::time::advance(LIFECYCLE_RECHECK - Duration::from_millis(1)).await;
         poll_pending(monitor.as_mut()).await;
         assert_eq!(hooks.status().unwrap().status, "running");
         tokio::time::advance(Duration::from_millis(1)).await;
+    }
+    #[cfg(not(feature = "core-legacy"))]
+    {
+        tokio::time::advance(LIFECYCLE_RECHECK).await;
     }
     poll_pending(monitor.as_mut()).await;
     assert_eq!(hooks.status().unwrap().status, "idle");

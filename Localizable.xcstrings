@@ -7905,60 +7905,60 @@
         }
       }
     },
-    "core_version_preview" : {
+    "core_version_old_stable" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vorabversion"
+            "value" : "Alte stabile Version"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pre-release"
+            "value" : "Old Stable"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Preliminar"
+            "value" : "Estable anterior"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Préversion"
+            "value" : "Ancienne stable"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "プレリリース"
+            "value" : "旧安定版"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "사전 릴리스"
+            "value" : "이전 안정 버전"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Предварительная"
+            "value" : "Предыдущая стабильная"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "预发布版"
+            "value" : "旧稳定版"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "預覽版"
+            "value" : "舊穩定版"
           }
         }
       }

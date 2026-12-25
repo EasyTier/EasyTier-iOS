@@ -21,23 +21,24 @@ public enum EasyTierConnectionMode: String, Codable, CaseIterable {
 
 public enum EasyTierCoreVersion: String, Codable, CaseIterable, Identifiable, Sendable {
     case stable = "stable"
-    case preview = "preview"
+    case oldStable = "old_stable"
 
     public var id: String { rawValue }
     public static let defaultVersion: EasyTierCoreVersion = .stable
     public static let storageKey: String = "coreVersion"
+    public static let deprecatedPreviewProviderBundleIdentifier: String = "\(APP_BUNDLE_ID).tunnel-preview"
 
     public var versionNumber: String {
         switch self {
         case .stable: return EasyTierGeneratedCoreVersions.stable
-        case .preview: return EasyTierGeneratedCoreVersions.preview
+        case .oldStable: return EasyTierGeneratedCoreVersions.oldStable
         }
     }
 
     public var commitID: String? {
         switch self {
         case .stable: return EasyTierGeneratedCoreVersions.stableCommit
-        case .preview: return EasyTierGeneratedCoreVersions.previewCommit
+        case .oldStable: return EasyTierGeneratedCoreVersions.oldStableCommit
         }
     }
 
@@ -51,14 +52,14 @@ public enum EasyTierCoreVersion: String, Codable, CaseIterable, Identifiable, Se
     public var providerBundleIdentifier: String {
         switch self {
         case .stable: return "\(APP_BUNDLE_ID).tunnel"
-        case .preview: return "\(APP_BUNDLE_ID).tunnel-preview"
+        case .oldStable: return "\(APP_BUNDLE_ID).tunnel-legacy"
         }
     }
 
     public var localizedProfileDescription: String {
         switch self {
         case .stable: return "EasyTier"
-        case .preview: return "EasyTier Preview"
+        case .oldStable: return "EasyTier (Old Stable)"
         }
     }
 

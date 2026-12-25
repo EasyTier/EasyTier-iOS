@@ -568,16 +568,17 @@ private enum ProfileSelectionTests {
 
         // Dual-core version metadata and manager resolution.
         precondition(EasyTierCoreVersion.defaultVersion == .stable)
-        precondition(EasyTierCoreVersion.stable.versionNumber == "2.6.4")
-        precondition(EasyTierCoreVersion.preview.versionNumber == "2.7.1")
-        precondition(EasyTierCoreVersion.stable.commitID == "8428a89d")
-        precondition(EasyTierCoreVersion.preview.commitID == "0d9c52b1")
-        precondition(EasyTierCoreVersion.stable.detailedVersion == "2.6.4 (8428a89d)")
-        precondition(EasyTierCoreVersion.preview.detailedVersion == "2.7.1 (0d9c52b1)")
+        precondition(EasyTierCoreVersion.stable.versionNumber == "2.7.2")
+        precondition(EasyTierCoreVersion.oldStable.versionNumber == "2.6.4")
+        precondition(EasyTierCoreVersion.stable.commitID == "2d5d1c9e")
+        precondition(EasyTierCoreVersion.oldStable.commitID == "8428a89d")
+        precondition(EasyTierCoreVersion.stable.detailedVersion == "2.7.2 (2d5d1c9e)")
+        precondition(EasyTierCoreVersion.oldStable.detailedVersion == "2.6.4 (8428a89d)")
         precondition(EasyTierCoreVersion.stable.providerBundleIdentifier == "cn.easytier.tunnel")
-        precondition(EasyTierCoreVersion.preview.providerBundleIdentifier == "cn.easytier.tunnel-preview")
+        precondition(EasyTierCoreVersion.oldStable.providerBundleIdentifier == "cn.easytier.tunnel-legacy")
         precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.tunnel") == .stable)
-        precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.tunnel-preview") == .preview)
+        precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.tunnel-legacy") == .oldStable)
+        precondition(EasyTierCoreVersion(providerBundleIdentifier: EasyTierCoreVersion.deprecatedPreviewProviderBundleIdentifier) == nil)
         precondition(EasyTierCoreVersion(providerBundleIdentifier: "cn.easytier.unknown") == nil)
         precondition(EasyTierCoreVersion(providerBundleIdentifier: nil) == nil)
 
@@ -585,8 +586,11 @@ private enum ProfileSelectionTests {
         let testDefaults = UserDefaults(suiteName: suiteName)!
         defer { testDefaults.removePersistentDomain(forName: suiteName) }
         precondition(EasyTierCoreVersion.current(defaults: testDefaults) == .stable)
-        testDefaults.set(EasyTierCoreVersion.preview.rawValue, forKey: EasyTierCoreVersion.storageKey)
-        precondition(EasyTierCoreVersion.current(defaults: testDefaults) == .preview)
+        testDefaults.set(EasyTierCoreVersion.oldStable.rawValue, forKey: EasyTierCoreVersion.storageKey)
+        precondition(EasyTierCoreVersion.current(defaults: testDefaults) == .oldStable)
+        // Legacy "preview" preference must fall back to .stable (2.7.2), never .oldStable (2.6.4).
+        testDefaults.set("preview", forKey: EasyTierCoreVersion.storageKey)
+        precondition(EasyTierCoreVersion.current(defaults: testDefaults) == .stable)
         testDefaults.set("invalid-value", forKey: EasyTierCoreVersion.storageKey)
         precondition(EasyTierCoreVersion.current(defaults: testDefaults) == .stable)
 
@@ -595,15 +599,15 @@ private enum ProfileSelectionTests {
         stableProto.providerBundleIdentifier = EasyTierCoreVersion.stable.providerBundleIdentifier
         stableManager.protocolConfiguration = stableProto
 
-        let previewManager = NETunnelProviderManager()
-        let previewProto = NETunnelProviderProtocol()
-        previewProto.providerBundleIdentifier = EasyTierCoreVersion.preview.providerBundleIdentifier
-        previewManager.protocolConfiguration = previewProto
+        let oldStableManager = NETunnelProviderManager()
+        let oldStableProto = NETunnelProviderProtocol()
+        oldStableProto.providerBundleIdentifier = EasyTierCoreVersion.oldStable.providerBundleIdentifier
+        oldStableManager.protocolConfiguration = oldStableProto
 
         precondition(providerBundleIdentifier(of: stableManager) == "cn.easytier.tunnel")
-        precondition(resolveTunnelManager(from: [stableManager, previewManager], preferredVersion: .stable) === stableManager)
-        precondition(resolveTunnelManager(from: [stableManager, previewManager], preferredVersion: .preview) === previewManager)
-        precondition(resolveTunnelManager(from: [stableManager], preferredVersion: .preview) == nil)
+        precondition(resolveTunnelManager(from: [stableManager, oldStableManager], preferredVersion: .stable) === stableManager)
+        precondition(resolveTunnelManager(from: [stableManager, oldStableManager], preferredVersion: .oldStable) === oldStableManager)
+        precondition(resolveTunnelManager(from: [stableManager], preferredVersion: .oldStable) == nil)
 
         final class MockVPNConnection: NEVPNConnection {
             private let mockStatus: NEVPNStatus
@@ -630,25 +634,28 @@ private enum ProfileSelectionTests {
 
         let disconnectedDup = MockTunnelManager(bundleID: EasyTierCoreVersion.stable.providerBundleIdentifier, status: .disconnected)
         let connectedDup = MockTunnelManager(bundleID: EasyTierCoreVersion.stable.providerBundleIdentifier, status: .connected)
-        let previewDisconnected = MockTunnelManager(bundleID: EasyTierCoreVersion.preview.providerBundleIdentifier, status: .disconnected)
-        let previewDisconnected2 = MockTunnelManager(bundleID: EasyTierCoreVersion.preview.providerBundleIdentifier, status: .disconnected)
+        let oldStableDisconnected = MockTunnelManager(bundleID: EasyTierCoreVersion.oldStable.providerBundleIdentifier, status: .disconnected)
+        let oldStableDisconnected2 = MockTunnelManager(bundleID: EasyTierCoreVersion.oldStable.providerBundleIdentifier, status: .disconnected)
+        let deprecatedPreviewProfile = MockTunnelManager(bundleID: EasyTierCoreVersion.deprecatedPreviewProviderBundleIdentifier, status: .disconnected)
         let unknownProfile = MockTunnelManager(bundleID: "cn.easytier.unknown", status: .connected)
 
         let dedupResult = deduplicateTunnelManagers([
             disconnectedDup,
             connectedDup,
-            previewDisconnected,
-            previewDisconnected2,
+            oldStableDisconnected,
+            oldStableDisconnected2,
+            deprecatedPreviewProfile,
             unknownProfile,
         ])
         precondition(dedupResult.kept.count == 2)
         precondition(dedupResult.kept[0] === connectedDup)
-        precondition(dedupResult.kept[1] === previewDisconnected)
-        precondition(dedupResult.toRemove.count == 3)
+        precondition(dedupResult.kept[1] === oldStableDisconnected)
+        precondition(dedupResult.toRemove.count == 4)
         precondition(dedupResult.toRemove.contains(where: { $0 === disconnectedDup }))
-        precondition(dedupResult.toRemove.contains(where: { $0 === previewDisconnected2 }))
+        precondition(dedupResult.toRemove.contains(where: { $0 === oldStableDisconnected2 }))
+        precondition(dedupResult.toRemove.contains(where: { $0 === deprecatedPreviewProfile }))
         precondition(dedupResult.toRemove.contains(where: { $0 === unknownProfile }))
-        precondition(resolveTunnelManager(from: dedupResult.kept, preferredVersion: .preview) === connectedDup)
+        precondition(resolveTunnelManager(from: dedupResult.kept, preferredVersion: .oldStable) === connectedDup)
 
         // Saving an incomplete credential draft saves the profile while clearing saved VPN options.
         let incompleteSave = DashboardView("cred-draft")

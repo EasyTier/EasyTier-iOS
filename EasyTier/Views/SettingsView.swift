@@ -644,8 +644,8 @@ struct SettingsView<Manager: NetworkExtensionManagerProtocol>: View {
         switch version {
         case .stable:
             suffix = String(localized: "core_version_stable")
-        case .preview:
-            suffix = String(localized: "core_version_preview")
+        case .oldStable:
+            suffix = String(localized: "core_version_old_stable")
         }
         return "\(version.versionNumber) (\(suffix))"
     }

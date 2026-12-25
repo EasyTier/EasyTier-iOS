@@ -1,7 +1,7 @@
 use super::{InstanceCallback, InstanceStatus, TunnelOptions};
-#[cfg(not(feature = "core-preview"))]
+#[cfg(feature = "core-legacy")]
 use easytier::instance_manager::NetworkInstanceManager;
-#[cfg(feature = "core-preview")]
+#[cfg(not(feature = "core-legacy"))]
 use easytier::instance::factory::NativeInstanceManager as NetworkInstanceManager;
 use easytier::common::config::{ConfigLoader, TomlConfigLoader};
 use easytier::common::global_ctx::{EventBusSubscriber, GlobalCtxEvent};
@@ -164,7 +164,7 @@ fn collect_magic_dns_domains(
     flags: &easytier::common::config::Flags,
 ) -> Vec<String> {
     let mut domains = Vec::new();
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     {
         let dns = config.get_dns();
         if let Some(domain) = dns.as_ref().and_then(|d| d.domain.as_deref()) {
@@ -182,7 +182,7 @@ fn collect_magic_dns_domains(
             }
         }
     }
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     {
         let _ = config;
         push_normalized_dns_domain(&mut domains, &flags.tld_dns_zone);
@@ -234,7 +234,7 @@ impl InstanceCoordinator {
     // startup returns after insertion; Swift completes setup asynchronously.
     pub async fn start_local(&self, config: TomlConfigLoader) -> Result<(), String> {
         self.reserve(&config).await?;
-        #[cfg(not(feature = "core-preview"))]
+        #[cfg(feature = "core-legacy")]
         let id = self
             .manager
             .run_network_instance(
@@ -243,7 +243,7 @@ impl InstanceCoordinator {
                 easytier::common::config::ConfigFileControl::STATIC_CONFIG,
             )
             .map_err(|error| error.to_string())?;
-        #[cfg(feature = "core-preview")]
+        #[cfg(not(feature = "core-legacy"))]
         let id = self
             .manager
             .run_network_instance(
@@ -275,13 +275,13 @@ impl InstanceCoordinator {
         if state.stopping || state.error.is_some() {
             return Err("network instance is stopping".into());
         }
-        #[cfg(not(feature = "core-preview"))]
+        #[cfg(feature = "core-legacy")]
         {
             self.manager
                 .set_tun_fd(&active.id, fd)
                 .map_err(|e| e.to_string())
         }
-        #[cfg(feature = "core-preview")]
+        #[cfg(not(feature = "core-legacy"))]
         {
             let instance = self
                 .manager
@@ -323,11 +323,11 @@ impl InstanceCoordinator {
         if state.stopping {
             // Upstream may insert after stop() drained this old manager.
             drop(state);
-            #[cfg(not(feature = "core-preview"))]
+            #[cfg(feature = "core-legacy")]
             self.manager
                 .delete_network_instance(vec![id])
                 .map_err(|e| e.to_string())?;
-            #[cfg(feature = "core-preview")]
+            #[cfg(not(feature = "core-legacy"))]
             {
                 let manager = self.manager.clone();
                 crate::block_on_core(async move {
@@ -374,11 +374,11 @@ impl InstanceCoordinator {
         if let Some(hook) = self.before_superseded_delete.lock().unwrap().clone() {
             hook();
         }
-        #[cfg(not(feature = "core-preview"))]
+        #[cfg(feature = "core-legacy")]
         self.manager
             .delete_network_instance(vec![id])
             .map_err(|e| e.to_string())?;
-        #[cfg(feature = "core-preview")]
+        #[cfg(not(feature = "core-legacy"))]
         {
             let manager = self.manager.clone();
             crate::block_on_core(async move {
@@ -538,14 +538,14 @@ impl InstanceCoordinator {
                     continue;
                 }
                 subscription = state.events.take().or_else(|| {
-                    #[cfg(not(feature = "core-preview"))]
+                    #[cfg(feature = "core-legacy")]
                     {
                         self.manager
                             .iter()
                             .find(|v| *v.key() == instance.id)
                             .and_then(|v| v.subscribe_event())
                     }
-                    #[cfg(feature = "core-preview")]
+                    #[cfg(not(feature = "core-legacy"))]
                     {
                         self.manager
                             .instance(instance.id)
@@ -556,13 +556,13 @@ impl InstanceCoordinator {
                 next_check = Instant::now();
             }
             if Instant::now() >= next_check {
-                #[cfg(not(feature = "core-preview"))]
+                #[cfg(feature = "core-legacy")]
                 let health = self
                     .manager
                     .iter()
                     .find(|v| *v.key() == instance.id)
                     .map(|v| (v.is_easytier_running(), v.get_latest_error_msg()));
-                #[cfg(feature = "core-preview")]
+                #[cfg(not(feature = "core-legacy"))]
                 let health = self.manager.instance(instance.id).map(|v| {
                     (
                         v.state() != easytier_core::instance::CoreInstanceState::Stopped,
@@ -588,9 +588,9 @@ impl InstanceCoordinator {
                     continue;
                 }
                 if matches!(instance.phase, InstancePhase::Initializing(_)) {
-                    #[cfg(not(feature = "core-preview"))]
+                    #[cfg(feature = "core-legacy")]
                     let is_ready = self.manager.get_instance_service(&instance.id).is_some();
-                    #[cfg(feature = "core-preview")]
+                    #[cfg(not(feature = "core-legacy"))]
                     let is_ready = self.manager.instance(instance.id).is_some_and(|v| v.is_ready());
                     if is_ready {
                         let metadata = {
@@ -646,7 +646,7 @@ impl InstanceCoordinator {
                             // must not receive update before initialization completes.
                             self.refresh_options(instance.generation);
                         }
-                        #[cfg(feature = "core-preview")]
+                        #[cfg(not(feature = "core-legacy"))]
                         Ok(GlobalCtxEvent::DhcpIpv6Changed(_, _)
                             | GlobalCtxEvent::DhcpIpv6Conflicted(_)) => {
                             self.refresh_options(instance.generation);
@@ -699,12 +699,12 @@ impl InstanceCoordinator {
                 return Err("another network instance start is awaiting its post-run hook".into());
             }
             if let Some(active) = &state.active {
-                #[cfg(not(feature = "core-preview"))]
+                #[cfg(feature = "core-legacy")]
                 let contains_active = self
                     .manager
                     .list_network_instance_ids()
                     .contains(&active.id);
-                #[cfg(feature = "core-preview")]
+                #[cfg(not(feature = "core-legacy"))]
                 let contains_active = self.manager.instance_ids().contains(&active.id);
                 if active.id != config.get_id()
                     && (!active.phase.is_inserted() || contains_active)
@@ -820,12 +820,12 @@ impl InstanceCoordinator {
             // This ID-only callback may belong to an older delete RPC. A
             // reservation has not reached post-run yet, so absence is expected.
             // Once insertion is confirmed, reconcile against the actual manager.
-            #[cfg(not(feature = "core-preview"))]
+            #[cfg(feature = "core-legacy")]
             let contains_active = self
                 .manager
                 .list_network_instance_ids()
                 .contains(&active.id);
-            #[cfg(feature = "core-preview")]
+            #[cfg(not(feature = "core-legacy"))]
             let contains_active = self.manager.instance_ids().contains(&active.id);
             if !contains_active {
                 self.removed(active.generation);

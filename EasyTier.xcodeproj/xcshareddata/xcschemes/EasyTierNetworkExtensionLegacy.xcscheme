@@ -17,8 +17,8 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "060000102F00000000000010"
-               BuildableName = "EasyTierNetworkExtensionPreview.appex"
-               BlueprintName = "EasyTierNetworkExtensionPreview"
+               BuildableName = "EasyTierNetworkExtensionLegacy.appex"
+               BlueprintName = "EasyTierNetworkExtensionLegacy"
                ReferencedContainer = "container:EasyTier.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>

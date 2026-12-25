@@ -163,6 +163,10 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
         do {
             let managers = try await NETunnelProviderManager.loadAllFromPreferencesSafely()
             let (keptManagers, duplicateManagers) = deduplicateTunnelManagers(managers)
+            let deprecatedPreviewHadAlwaysOn = duplicateManagers.contains {
+                providerBundleIdentifier(of: $0) == EasyTierCoreVersion.deprecatedPreviewProviderBundleIdentifier
+                    && $0.isOnDemandEnabled
+            }
             for m in duplicateManagers {
                 try? await m.removeFromPreferencesSafely()
                 Self.logger.info("load() removed duplicate or unknown profile")
@@ -170,7 +174,25 @@ class NetworkExtensionManager: NetworkExtensionManagerProtocol {
 
             let defaults = UserDefaults(suiteName: APP_GROUP_ID)
             let preferredVersion = EasyTierCoreVersion.current(defaults: defaults)
+            if let storedRaw = defaults?.string(forKey: EasyTierCoreVersion.storageKey),
+               EasyTierCoreVersion(rawValue: storedRaw) == nil {
+                defaults?.set(preferredVersion.rawValue, forKey: EasyTierCoreVersion.storageKey)
+                defaults?.synchronize()
+            }
             let resolved = resolveTunnelManager(from: keptManagers, preferredVersion: preferredVersion)
+            if deprecatedPreviewHadAlwaysOn,
+               preferredVersion == .stable,
+               let resolved,
+               providerBundleIdentifier(of: resolved) == EasyTierCoreVersion.stable.providerBundleIdentifier,
+               !resolved.isOnDemandEnabled {
+                resolved.isEnabled = true
+                let rule = NEOnDemandRuleConnect()
+                rule.interfaceTypeMatch = .any
+                resolved.onDemandRules = [rule]
+                resolved.isOnDemandEnabled = true
+                try? await resolved.saveToPreferencesSafely()
+                Self.logger.info("load() migrated Always-On from deprecated preview profile to stable")
+            }
             if let resolved,
                let activeVersion = EasyTierCoreVersion(providerBundleIdentifier: providerBundleIdentifier(of: resolved)),
                activeVersion != preferredVersion {

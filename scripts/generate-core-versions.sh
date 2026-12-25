@@ -2,12 +2,12 @@
 set -eu
 
 if [ "$#" -ne 3 ]; then
-    echo "Usage: $0 <stable_cargo_lock> <preview_cargo_lock> <output_swift_path>" >&2
+    echo "Usage: $0 <stable_cargo_lock> <old_stable_cargo_lock> <output_swift_path>" >&2
     exit 1
 fi
 
 STABLE_LOCK="$1"
-PREVIEW_LOCK="$2"
+OLD_STABLE_LOCK="$2"
 OUTPUT_SWIFT="$3"
 
 extract_easytier_metadata() {
@@ -77,24 +77,24 @@ if [ "$STABLE_COMMIT" = "$STABLE_META" ]; then
     STABLE_COMMIT=""
 fi
 
-PREVIEW_META="$(extract_easytier_metadata "$PREVIEW_LOCK")"
-PREVIEW_VERSION="${PREVIEW_META%%	*}"
-PREVIEW_COMMIT="${PREVIEW_META#*	}"
-if [ "$PREVIEW_COMMIT" = "$PREVIEW_META" ]; then
-    PREVIEW_COMMIT=""
+OLD_STABLE_META="$(extract_easytier_metadata "$OLD_STABLE_LOCK")"
+OLD_STABLE_VERSION="${OLD_STABLE_META%%	*}"
+OLD_STABLE_COMMIT="${OLD_STABLE_META#*	}"
+if [ "$OLD_STABLE_COMMIT" = "$OLD_STABLE_META" ]; then
+    OLD_STABLE_COMMIT=""
 fi
 
 STABLE_COMMIT_LITERAL="$(format_optional_swift_string "$STABLE_COMMIT")"
-PREVIEW_COMMIT_LITERAL="$(format_optional_swift_string "$PREVIEW_COMMIT")"
+OLD_STABLE_COMMIT_LITERAL="$(format_optional_swift_string "$OLD_STABLE_COMMIT")"
 
 mkdir -p "$(dirname "$OUTPUT_SWIFT")"
 
 cat > "$OUTPUT_SWIFT" <<EOF
-// Generated from Core/Cargo.lock and CorePreview/Cargo.lock. Do not edit.
+// Generated from Core/Cargo.lock and CoreLegacy/Cargo.lock. Do not edit.
 enum EasyTierGeneratedCoreVersions {
     static let stable = "$STABLE_VERSION"
     static let stableCommit: String? = $STABLE_COMMIT_LITERAL
-    static let preview = "$PREVIEW_VERSION"
-    static let previewCommit: String? = $PREVIEW_COMMIT_LITERAL
+    static let oldStable = "$OLD_STABLE_VERSION"
+    static let oldStableCommit: String? = $OLD_STABLE_COMMIT_LITERAL
 }
 EOF

@@ -3,11 +3,11 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-#[cfg(not(feature = "core-preview"))]
+#[cfg(feature = "core-legacy")]
 use easytier::instance_manager::NetworkInstanceManager;
-#[cfg(feature = "core-preview")]
+#[cfg(not(feature = "core-legacy"))]
 use easytier::instance::factory::{native_instance_manager, NativeInstanceManager as NetworkInstanceManager};
-#[cfg(feature = "core-preview")]
+#[cfg(not(feature = "core-legacy"))]
 use easytier::common::config::TomlConfigLoader;
 use once_cell::sync::Lazy;
 use serde::Serialize;
@@ -52,14 +52,14 @@ impl ManagedInstance {
         self.coordinator.stop();
         self.monitor.abort();
         let manager = &self.coordinator.manager;
-        #[cfg(not(feature = "core-preview"))]
+        #[cfg(feature = "core-legacy")]
         {
             manager
                 .delete_network_instance(manager.list_network_instance_ids())
                 .map(|_| ())
                 .map_err(|error| error.to_string())
         }
-        #[cfg(feature = "core-preview")]
+        #[cfg(not(feature = "core-legacy"))]
         {
             let ids = manager.instance_ids();
             let manager = manager.clone();
@@ -74,7 +74,7 @@ impl ManagedInstance {
     }
 }
 
-#[cfg(feature = "core-preview")]
+#[cfg(not(feature = "core-legacy"))]
 pub(crate) fn block_on_core<F, T>(future: F) -> T
 where
     F: std::future::Future<Output = T> + Send + 'static,
@@ -105,7 +105,7 @@ impl RunMode {
     }
 }
 
-#[cfg(not(feature = "core-preview"))]
+#[cfg(feature = "core-legacy")]
 mod compat;
 mod instance;
 mod logger;
@@ -231,18 +231,18 @@ pub extern "C" fn run_network_instance(
                 return Err("cfg_str is null".to_string());
             }
             let config = unsafe { CStr::from_ptr(cfg_str) }.to_string_lossy();
-            #[cfg(not(feature = "core-preview"))]
+            #[cfg(feature = "core-legacy")]
             let config = compat::load_v264_compat_config(&config)?;
-            #[cfg(feature = "core-preview")]
+            #[cfg(not(feature = "core-legacy"))]
             let config =
                 TomlConfigLoader::new_from_str(&config).map_err(|error| error.to_string())?;
             let mut mode = MODE.lock().map_err(|error| error.to_string())?;
             if !matches!(*mode, RunMode::Idle) {
                 return Err("another EasyTier mode is already running".to_string());
             }
-            #[cfg(not(feature = "core-preview"))]
+            #[cfg(feature = "core-legacy")]
             let manager = NetworkInstanceManager::new();
-            #[cfg(feature = "core-preview")]
+            #[cfg(not(feature = "core-legacy"))]
             let manager = native_instance_manager();
             let coordinator = Arc::new(InstanceCoordinator::new(
                 Arc::new(manager),
@@ -471,11 +471,11 @@ pub extern "C" fn get_running_info(json: *mut *const c_char, err_msg: *mut *cons
                 return Err("json is null".to_string());
             }
             let (manager, id) = active_instance()?;
-            #[cfg(not(feature = "core-preview"))]
+            #[cfg(feature = "core-legacy")]
             let infos = manager
                 .collect_network_infos_sync()
                 .map_err(|error| error.to_string())?;
-            #[cfg(feature = "core-preview")]
+            #[cfg(not(feature = "core-legacy"))]
             let infos = CONTEXT
                 .runtime
                 .block_on(manager.collect_network_infos())
@@ -597,7 +597,7 @@ mod tests {
         }
     }
 
-    #[cfg(not(feature = "core-preview"))]
+    #[cfg(feature = "core-legacy")]
     #[test]
     fn v271_toml_runs_through_v264_compat_ffi() {
         let _guard = FFI_TEST_LOCK.lock().unwrap();
@@ -708,7 +708,7 @@ source = "web"
         assert_eq!(value["generation"], 3);
     }
 
-    #[cfg(feature = "core-preview")]
+    #[cfg(not(feature = "core-legacy"))]
     #[test]
     fn v271_toml_contract_parses_and_populates_magic_dns_domains() {
         let toml = r#"
