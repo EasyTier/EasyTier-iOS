@@ -38,13 +38,19 @@ struct NetworkStatus: Codable {
     }
 
     struct PeerFeatureFlag: Codable, Hashable {
-        var isPublicServer: Bool
-        var avoidRelayData: Bool
-        var kcpInput: Bool
-        var noRelayKcp: Bool
-        var supportConnListSync: Bool
-        var quicInput: Bool
-        var noRelayQuic: Bool
+        var isPublicServer: Bool = false
+        var avoidRelayData: Bool = false
+        var kcpInput: Bool = false
+        var noRelayKcp: Bool = false
+        var supportConnListSync: Bool = false
+        var quicInput: Bool = false
+        var noRelayQuic: Bool = false
+        var isCredentialPeer: Bool = false
+        var needP2P: Bool = false
+        var disableP2P: Bool = false
+        var ipv6PublicAddrProvider: Bool = false
+        var disableRelayData: Bool = false
+        var overlayOwnerPeerId: Int? = nil
 
         enum CodingKeys: String, CodingKey {
             case isPublicServer = "is_public_server"
@@ -54,6 +60,12 @@ struct NetworkStatus: Codable {
             case supportConnListSync = "support_conn_list_sync"
             case quicInput = "quic_input"
             case noRelayQuic = "no_relay_quic"
+            case isCredentialPeer = "is_credential_peer"
+            case needP2P = "need_p2p"
+            case disableP2P = "disable_p2p"
+            case ipv6PublicAddrProvider = "ipv6_public_addr_provider"
+            case disableRelayData = "disable_relay_data"
+            case overlayOwnerPeerId = "overlay_owner_peer_id"
         }
     }
 
@@ -338,6 +350,46 @@ struct NetworkStatus: Codable {
         case errorMsg = "error_msg"
     }
 
+    struct OverlayPeer: Hashable, Identifiable {
+        var id: Int { peerId }
+        var peerId: Int
+        var ownerPeerId: Int
+    }
+
+    var overlayOwnerByPeerId: [Int: Int] {
+        var owners: [Int: Int] = [:]
+        for pair in peerRoutePairs {
+            if let ownerPeerId = pair.route.featureFlag?.overlayOwnerPeerId {
+                owners[pair.route.peerId] = ownerPeerId
+            }
+        }
+        return owners
+    }
+
+    var overlayPeers: [OverlayPeer] {
+        var order: [Int] = []
+        var owners: [Int: Int] = [:]
+        for pair in peerRoutePairs {
+            guard let ownerPeerId = pair.route.featureFlag?.overlayOwnerPeerId else { continue }
+            if owners[pair.route.peerId] == nil {
+                order.append(pair.route.peerId)
+            }
+            owners[pair.route.peerId] = ownerPeerId
+        }
+        return order.compactMap { peerId in
+            owners[peerId].map { OverlayPeer(peerId: peerId, ownerPeerId: $0) }
+        }
+    }
+
+    var devicePeerRoutePairs: [PeerRoutePair] {
+        let overlayPeerIds = Set(overlayOwnerByPeerId.keys)
+        return peerRoutePairs.filter { !overlayPeerIds.contains($0.route.peerId) }
+    }
+
+    func isOverlayNextHop(for pair: PeerRoutePair) -> Bool {
+        overlayOwnerByPeerId[pair.route.nextHopPeerId] != nil
+    }
+
     func sum(of keyPath: KeyPath<PeerConnStats, Int>) -> Int {
         peers
             .flatMap { $0.conns }
@@ -442,6 +494,12 @@ extension NetworkStatus.PeerFeatureFlag {
         supportConnListSync = try container.decodeIfPresent(Bool.self, forKey: .supportConnListSync) ?? false
         quicInput = try container.decodeIfPresent(Bool.self, forKey: .quicInput) ?? false
         noRelayQuic = try container.decodeIfPresent(Bool.self, forKey: .noRelayQuic) ?? false
+        isCredentialPeer = try container.decodeIfPresent(Bool.self, forKey: .isCredentialPeer) ?? false
+        needP2P = try container.decodeIfPresent(Bool.self, forKey: .needP2P) ?? false
+        disableP2P = try container.decodeIfPresent(Bool.self, forKey: .disableP2P) ?? false
+        ipv6PublicAddrProvider = try container.decodeIfPresent(Bool.self, forKey: .ipv6PublicAddrProvider) ?? false
+        disableRelayData = try container.decodeIfPresent(Bool.self, forKey: .disableRelayData) ?? false
+        overlayOwnerPeerId = try container.decodeIfPresent(Int.self, forKey: .overlayOwnerPeerId)
     }
 }
 
@@ -582,5 +640,119 @@ extension NetworkStatus.PeerConnStats {
         rxPackets = try container.decodeCounter(forKey: .rxPackets)
         txPackets = try container.decodeCounter(forKey: .txPackets)
         latencyUs = try container.decodeCounter(forKey: .latencyUs)
+    }
+}
+
+struct TrafficCounter: Equatable, Hashable {
+    var txBytes: Int
+    var rxBytes: Int
+}
+
+struct TrafficRate: Equatable {
+    var txBytesPerSecond: Double
+    var rxBytesPerSecond: Double
+
+    static let zero = TrafficRate(txBytesPerSecond: 0, rxBytesPerSecond: 0)
+}
+
+struct TrafficRateTracker {
+    private(set) var previousCounters: [String: TrafficCounter]?
+    private(set) var previousSampleDate: Date?
+    private(set) var activeInstanceKey: String?
+    private(set) var currentRate: TrafficRate = .zero
+
+    static func trafficCounters(from pairs: [NetworkStatus.PeerRoutePair]) -> [String: TrafficCounter] {
+        var counters: [String: TrafficCounter] = [:]
+        for pair in pairs {
+            for conn in pair.peer?.conns ?? [] {
+                counters[conn.connId] = TrafficCounter(
+                    txBytes: conn.stats?.txBytes ?? 0,
+                    rxBytes: conn.stats?.rxBytes ?? 0
+                )
+            }
+        }
+        return counters
+    }
+
+    static func trafficRate(
+        previous: [String: TrafficCounter],
+        current: [String: TrafficCounter],
+        elapsedSeconds: TimeInterval
+    ) -> TrafficRate {
+        guard elapsedSeconds > 0, elapsedSeconds.isFinite else { return .zero }
+        var txDelta = 0
+        var rxDelta = 0
+        for (connId, counter) in current {
+            guard let before = previous[connId] else { continue }
+            txDelta += max(0, counter.txBytes - before.txBytes)
+            rxDelta += max(0, counter.rxBytes - before.rxBytes)
+        }
+        let txRate = Double(txDelta) / elapsedSeconds
+        let rxRate = Double(rxDelta) / elapsedSeconds
+        return TrafficRate(
+            txBytesPerSecond: txRate.isFinite ? txRate : 0,
+            rxBytesPerSecond: rxRate.isFinite ? rxRate : 0
+        )
+    }
+
+    static func defaultInstanceKey(for status: NetworkStatus) -> String {
+        let peerId = status.myNodeInfo?.peerID.map(String.init) ?? ""
+        let hostname = status.myNodeInfo?.hostname ?? ""
+        return "\(status.devName)|\(peerId)|\(hostname)"
+    }
+
+    mutating func reset() {
+        previousCounters = nil
+        previousSampleDate = nil
+        activeInstanceKey = nil
+        currentRate = .zero
+    }
+
+    @discardableResult
+    mutating func recordSample(
+        status: NetworkStatus?,
+        instanceKey: String? = nil,
+        at sampleDate: Date
+    ) -> TrafficRate {
+        guard let status, status.running else {
+            reset()
+            return currentRate
+        }
+
+        let resolvedInstanceKey = instanceKey ?? Self.defaultInstanceKey(for: status)
+        if let activeInstanceKey, activeInstanceKey != resolvedInstanceKey {
+            reset()
+        }
+
+        let counters = Self.trafficCounters(from: status.peerRoutePairs)
+        guard let previousCounters, let previousSampleDate else {
+            self.previousCounters = counters
+            self.previousSampleDate = sampleDate
+            self.activeInstanceKey = resolvedInstanceKey
+            self.currentRate = .zero
+            return currentRate
+        }
+
+        let elapsed = sampleDate.timeIntervalSince(previousSampleDate)
+        if elapsed < 0 {
+            self.previousCounters = counters
+            self.previousSampleDate = sampleDate
+            self.activeInstanceKey = resolvedInstanceKey
+            self.currentRate = .zero
+            return currentRate
+        }
+        guard elapsed > 0 else {
+            return currentRate
+        }
+
+        self.currentRate = Self.trafficRate(
+            previous: previousCounters,
+            current: counters,
+            elapsedSeconds: elapsed
+        )
+        self.previousCounters = counters
+        self.previousSampleDate = sampleDate
+        self.activeInstanceKey = resolvedInstanceKey
+        return currentRate
     }
 }

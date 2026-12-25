@@ -15,7 +15,7 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
     @State var timer = Timer.publish(every: 1.0, on: .main, in: .common)
     @State var timerSubscription: Cancellable?
     @State var status: NetworkStatus?
-    @State var statusUpdatedAt: Date?
+    @State var trafficTracker = TrafficRateTracker()
     
     @State var selectedInfoKind: InfoKind = .peerInfo
     @State var selectedPeerRoute: SelectedPeerRoute?
@@ -62,6 +62,10 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
         }
         .onDisappear {
             stopTimer()
+            trafficTracker.reset()
+        }
+        .onChange(of: networkName) { _ in
+            trafficTracker.reset()
         }
         .onChange(of: scenePhase) { newPhase in
             switch newPhase {
@@ -211,13 +215,11 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
             HStack(spacing: 42) {
                 TrafficItem(
                     trafficType: .Rx,
-                    value: (status?.sum(of: \.rxBytes)),
-                    sampleDate: statusUpdatedAt
+                    bytesPerSecond: trafficTracker.currentRate.rxBytesPerSecond
                 )
                 TrafficItem(
                     trafficType: .Tx,
-                    value: (status?.sum(of: \.txBytes)),
-                    sampleDate: statusUpdatedAt
+                    bytesPerSecond: trafficTracker.currentRate.txBytesPerSecond
                 )
             }
 
@@ -248,7 +250,11 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
     }
     
     var peerInfo: some View {
-        Group {
+        let overlayOwnerByPeerId = status?.overlayOwnerByPeerId ?? [:]
+        let devicePairs = status?.devicePeerRoutePairs ?? []
+        let overlayPeers = status?.overlayPeers ?? []
+
+        return Group {
             if let myNodeInfo = status?.myNodeInfo {
                 Button {
                     showNodeInfo = true
@@ -258,21 +264,52 @@ struct StatusView<Manager: NetworkExtensionManagerProtocol>: View {
                 .buttonStyle(.plain)
             }
             
-            ForEach(status?.peerRoutePairs ?? []) { pair in
+            ForEach(devicePairs) { pair in
                 Button {
                     selectedPeerRoute = SelectedPeerRoute(id: pair.id)
                 } label: {
-                    RemotePeerRowView(pair: pair)
+                    RemotePeerRowView(
+                        pair: pair,
+                        isOverlayNextHop: overlayOwnerByPeerId[pair.route.nextHopPeerId] != nil
+                    )
                 }
                 .buttonStyle(.plain)
+            }
+
+            if !overlayPeers.isEmpty {
+                DisclosureGroup {
+                    ForEach(overlayPeers) { overlay in
+                        Button {
+                            selectedPeerRoute = SelectedPeerRoute(id: overlay.peerId)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text("Peer ID \(overlay.peerId)")
+                                    .font(.caption)
+                                    .monospacedDigit()
+                                Spacer()
+                                Text("\(String(localized: "status.overlay_owner")) \(overlay.ownerPeerId)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } label: {
+                    Text("\(String(localized: "status.overlay_peers")) (\(overlayPeers.count))")
+                        .font(.subheadline)
+                }
             }
         }
     }
 
     func refreshStatus() {
         manager.fetchRunningInfo { info in
+            let now = Date()
             status = info
-            statusUpdatedAt = Date()
+            let instanceKey = info.map { "\(networkName)|\(TrafficRateTracker.defaultInstanceKey(for: $0))" }
+            trafficTracker.recordSample(status: info, instanceKey: instanceKey, at: now)
         }
     }
 
@@ -399,6 +436,7 @@ struct LocalPeerRowView: View {
 
 struct RemotePeerRowView: View {
     let pair: NetworkStatus.PeerRoutePair
+    var isOverlayNextHop: Bool = false
     
     var isPublicServer: Bool {
         pair.route.featureFlag?.isPublicServer ?? false
@@ -467,13 +505,20 @@ struct RemotePeerRowView: View {
                 }
                 
                 HStack {
-                    Text(pair.route.cost == 1 ? "p2p" : "relay_\(pair.route.cost)")
-                        .font(.caption2)
-                        .foregroundStyle(pair.route.cost == 1 ? .blue : .purple)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background((pair.route.cost == 1 ? Color.blue : Color.purple).opacity(0.1))
-                        .clipShape(Capsule())
+                    let costColor: Color = isOverlayNextHop ? .teal : (pair.route.cost == 1 ? .blue : .purple)
+                    Group {
+                        if isOverlayNextHop {
+                            Text("\(String(localized: "status.overlay")) (\(pair.route.cost))")
+                        } else {
+                            Text(pair.route.cost == 1 ? "p2p" : "relay_\(pair.route.cost)")
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(costColor)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(costColor.opacity(0.1))
+                    .clipShape(Capsule())
                     if let lossRate {
                         let lossPercent = String(format: "%.0f", lossRate * 100)
                         Text("loss_rate_format_\(lossPercent)")
@@ -512,12 +557,7 @@ struct SelectedPeerRoute: Identifiable {
 
 struct TrafficItem: View {
     let trafficType: TrafficType
-    let value: Int?
-    var sampleDate: Date? = nil
-    
-    @State var diff: Double?
-    @State var lastTime: Date?
-    @State var previousValue: Int?
+    let bytesPerSecond: Double
 
     enum TrafficType {
         case Tx
@@ -525,8 +565,8 @@ struct TrafficItem: View {
     }
 
     private var sanitizedSpeed: Double {
-        guard let diff, diff.isFinite, diff > 0 else { return 0 }
-        return diff
+        guard bytesPerSecond.isFinite, bytesPerSecond > 0 else { return 0 }
+        return bytesPerSecond
     }
     
     var unifiedValue: Double {
@@ -592,39 +632,6 @@ struct TrafficItem: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear {
-            recordSample(value, at: sampleDate ?? Date())
-        }
-        .onChange(of: sampleDate) { newDate in
-            recordSample(value, at: newDate ?? Date())
-        }
-        .onChange(of: value) { newValue in
-            if newValue == nil || sampleDate == nil {
-                recordSample(newValue, at: Date())
-            }
-        }
-    }
-
-    private func recordSample(_ newValue: Int?, at currentTime: Date) {
-        guard let newValue else {
-            diff = nil
-            lastTime = nil
-            previousValue = nil
-            return
-        }
-        guard let lastTime, let prev = previousValue else {
-            self.lastTime = currentTime
-            self.previousValue = newValue
-            self.diff = 0
-            return
-        }
-        let interval = currentTime.timeIntervalSince(lastTime)
-        guard interval > 0 else { return }
-        let delta = max(newValue - prev, 0)
-        let rate = Double(delta) / interval
-        self.diff = rate.isFinite ? rate : 0
-        self.lastTime = currentTime
-        self.previousValue = newValue
     }
 }
 

@@ -15,7 +15,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
     @State private var isPerformingAction = false
     @State private var errorMessage: String?
     @State private var status: NetworkStatus?
-    @State private var statusUpdatedAt: Date?
+    @State private var trafficTracker = TrafficRateTracker()
     @State private var webStatus: TunnelInstanceStatus?
     @State private var statusRequest: UInt64 = 0
     @AppStorage("connectionMode", store: UserDefaults(suiteName: APP_GROUP_ID))
@@ -88,7 +88,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
     }
 
     private var peerCount: String {
-        String(status?.peerRoutePairs.count ?? 0)
+        String(status?.devicePeerRoutePairs.count ?? 0)
     }
 
     var body: some View {
@@ -113,6 +113,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
         .onChange(of: manager.status) { _ in refreshStatus() }
         .onChange(of: connectionMode) { _ in
             status = nil
+            trafficTracker.reset()
             webStatus = nil
             errorMessage = nil
             refreshStatus()
@@ -129,6 +130,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
         }
         .onDisappear {
             statusRequest &+= 1
+            trafficTracker.reset()
             errorObserver = nil
         }
     }
@@ -162,13 +164,11 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
                 HStack(spacing: 24) {
                     TrafficItem(
                         trafficType: .Rx,
-                        value: status?.sum(of: \.rxBytes),
-                        sampleDate: statusUpdatedAt
+                        bytesPerSecond: trafficTracker.currentRate.rxBytesPerSecond
                     )
                     TrafficItem(
                         trafficType: .Tx,
-                        value: status?.sum(of: \.txBytes),
-                        sampleDate: statusUpdatedAt
+                        bytesPerSecond: trafficTracker.currentRate.txBytesPerSecond
                     )
                 }
 
@@ -326,7 +326,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
         let connectionStatus = manager.status
         guard isConnected else {
             status = nil
-            statusUpdatedAt = nil
+            trafficTracker.reset()
             webStatus = nil
             return
         }
@@ -339,7 +339,7 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
                     webStatus = info
                     if info?.status != .running {
                         status = nil
-                        statusUpdatedAt = nil
+                        trafficTracker.reset()
                     }
                 }
             }
@@ -350,8 +350,10 @@ struct MenuBarView<Manager: NetworkExtensionManagerProtocol>: View {
             DispatchQueue.main.async {
                 guard statusRequest == request, connectionMode == mode,
                       manager.status == connectionStatus, isConnected else { return }
+                let now = Date()
                 status = info
-                statusUpdatedAt = Date()
+                let instanceKey = info.map { "\(networkName)|\(TrafficRateTracker.defaultInstanceKey(for: $0))" }
+                trafficTracker.recordSample(status: info, instanceKey: instanceKey, at: now)
             }
         }
     }

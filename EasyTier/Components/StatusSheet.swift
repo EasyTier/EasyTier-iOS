@@ -190,6 +190,9 @@ struct PeerConnDetailSheet: View {
                             LabeledContent("path_latency_latency_first", value: latencyValueString(pathLatencyLatencyFirst))
                         }
                         if let featureFlags = pair.route.featureFlag {
+                            if let overlayOwner = featureFlags.overlayOwnerPeerId {
+                                LabeledContent("status.overlay_owner", value: String(overlayOwner))
+                            }
                             LabeledContent("feature_flag", value: featureFlagString(featureFlags))
                         }
                         if let peerInfo = pair.peer {
@@ -305,6 +308,13 @@ struct PeerConnDetailSheet: View {
         if flags.kcpInput { enabled.append("kcp_input") }
         if flags.noRelayKcp { enabled.append("no_relay_kcp") }
         if flags.supportConnListSync { enabled.append("support_conn_list_sync") }
+        if flags.quicInput { enabled.append("quic_input") }
+        if flags.noRelayQuic { enabled.append("no_relay_quic") }
+        if flags.isCredentialPeer { enabled.append("is_credential_peer") }
+        if flags.needP2P { enabled.append("need_p2p") }
+        if flags.disableP2P { enabled.append("disable_p2p") }
+        if flags.ipv6PublicAddrProvider { enabled.append("ipv6_public_addr_provider") }
+        if flags.disableRelayData { enabled.append("disable_relay_data") }
         return enabled.isEmpty ? "None" : enabled.joined(separator: ", ")
     }
 }

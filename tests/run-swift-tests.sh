@@ -31,3 +31,8 @@ xcrun swiftc -swift-version 5 -parse-as-library \
   EasyTier/Utils/{DerpMapImporter,TextItem}.swift tests/ConfigModelTests.swift \
   -o "$test_dir/config-model-tests"
 "$test_dir/config-model-tests"
+xcrun swiftc -swift-version 5 -parse-as-library \
+  -module-cache-path "$test_dir/cache" \
+  EasyTier/Models/StatusModels.swift tests/StatusModelsTests.swift \
+  -o "$test_dir/status-model-tests"
+"$test_dir/status-model-tests"
